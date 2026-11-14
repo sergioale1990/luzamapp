@@ -1,0 +1,42 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: sync-service
+
+app:
+  internal:
+    shared-secret: ${INTERNAL_SHARED_SECRET:cambiar-secreto-interno}
+
+  datasource:
+    erp:
+      # Usuario de SOLO LECTURA sobre una vista controlada del ERP.
+      # Este es el UNICO lugar del sistema con acceso de red al ERP.
+      # ERP en SQL Server 2008 R2: ese motor es anterior a TLS 1.2 y el
+      # driver JDBC moderno puede fallar el handshake si se le exige
+      # encriptar. Por eso ERP_DB_ENCRYPT default es "false" aqui
+      # (a diferencia de la base propia del proyecto, que es SQL Server
+      # moderno y sí puede ir con encrypt=true). Si el ERP tiene un
+      # hotfix de TLS 1.2 aplicado, se puede probar con
+      # ERP_DB_ENCRYPT=true en el .env.
+      url: jdbc:sqlserver://${ERP_DB_HOST}:${ERP_DB_PORT:1433};databaseName=${ERP_DB_NAME};encrypt=${ERP_DB_ENCRYPT:false};trustServerCertificate=true
+      username: ${ERP_DB_USER}
+      password: ${ERP_DB_PASSWORD}
+      driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+      vista-precios: ${ERP_VISTA_PRECIOS:dbo.vw_listas_precios_publicadas}
+      timeout-segundos: 30
+
+    catalogo:
+      url: jdbc:sqlserver://${CATALOGO_DB_HOST:sqlserver-proyecto}:${CATALOGO_DB_PORT:1433};databaseName=${CATALOGO_DB_NAME:catalogo_luzam};encrypt=true;trustServerCertificate=true
+      username: ${CATALOGO_DB_USER:catalogo_app}
+      password: ${CATALOGO_DB_PASSWORD:changeme}
+      driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+
+  sincronizacion:
+    reintentos: 3
+    espera-inicial-ms: 2000
+
+logging:
+  level:
+    com.luzam: INFO

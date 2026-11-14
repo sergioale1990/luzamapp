@@ -1,0 +1,29 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: reportes-service
+  thymeleaf:
+    prefix: classpath:/templates/
+    suffix: .html
+    cache: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:cambiar-este-secreto-en-produccion-minimo-32-caracteres}
+  catalogo-service:
+    url: ${CATALOGO_SERVICE_URL:http://catalogo-service:8080}
+  imagenes:
+    directorio: ${IMAGENES_DIR:/data/imagenes}
+  empresa:
+    nombre: LUZAM SRL
+    # Telefonos y dominio confirmados desde luzamsrl.com.bo (julio 2026).
+    # Ajustar aca si cambian, sin tocar la plantilla.
+    contacto: "Tarija: +591 78709980 · Sucre: +591 78709973 · La Paz: +591 78709991 · luzamsrl.com.bo"
+  pdf:
+    tamano-maximo-mb: 10
+
+logging:
+  level:
+    com.luzam: INFO

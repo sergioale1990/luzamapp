@@ -1,0 +1,10 @@
+# Habilita TLS 1.0 / 1.1 solo para este contenedor (sync-service), que
+# es el unico que necesita hablar con el ERP en SQL Server 2008 R2.
+# Java 17 bloquea TLSv1/TLSv1.1 en dos lugares: la lista de protocolos
+# que el cliente ofrece (se arregla con -Djdk.tls.client.protocols en
+# el ENTRYPOINT del Dockerfile) y esta lista de algoritmos deshabilitados
+# (se arregla reemplazandola aqui, sin TLSv1 ni TLSv1.1). El resto de
+# los servicios del sistema no usan este archivo y mantienen la
+# configuracion de seguridad estandar de Java.
+jdk.tls.disabledAlgorithms=SSLv3, RC4, DES, MD5withRSA, DH keySize < 1024, \
+    EC keySize < 224, 3DES_EDE_CBC, anon, NULL

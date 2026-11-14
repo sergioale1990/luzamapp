@@ -1,0 +1,14 @@
+# SQL Server 2008 R2 solo negocia TLS 1.0 para el paquete de inicio de sesión.
+# OpenSSL 3 lo rechaza por defecto; aquí se habilita ÚNICAMENTE dentro de este
+# contenedor (mismo criterio que legacy-tls.security en sync-service).
+openssl_conf = openssl_init
+
+[openssl_init]
+ssl_conf = ssl_sect
+
+[ssl_sect]
+system_default = system_default_sect
+
+[system_default_sect]
+MinProtocol = TLSv1
+CipherString = DEFAULT:@SECLEVEL=0

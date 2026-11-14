@@ -1,0 +1,40 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: catalogo-service
+  datasource:
+    url: jdbc:sqlserver://${CATALOGO_DB_HOST:sqlserver-proyecto}:${CATALOGO_DB_PORT:1433};databaseName=${CATALOGO_DB_NAME:catalogo_luzam};encrypt=true;trustServerCertificate=true
+    username: ${CATALOGO_DB_USER:catalogo_app}
+    password: ${CATALOGO_DB_PASSWORD:changeme}
+    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.SQLServerDialect
+  servlet:
+    multipart:
+      # Un poco por encima del limite real (2 MB, ver app.imagenes.tamano-maximo-bytes)
+      # para que sea nuestra propia validacion la que responda con un
+      # mensaje claro (400), no el limite generico de Spring.
+      max-file-size: 3MB
+      max-request-size: 3MB
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:cambiar-este-secreto-en-produccion-minimo-32-caracteres}
+    expiration-minutes: 480 # 8 horas, ver seccion 7 del documento de arquitectura
+  imagenes:
+    directorio: ${IMAGENES_DIR:/data/imagenes}
+    tamano-maximo-bytes: 2097152 # 2 MB
+  sync-service:
+    url: ${SYNC_SERVICE_URL:http://sync-service:8080}
+    shared-secret: ${INTERNAL_SHARED_SECRET:cambiar-secreto-interno}
+
+logging:
+  level:
+    com.luzam: INFO

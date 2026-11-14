@@ -1,0 +1,466 @@
+{
+ "origen": "Hoja \"distribuidores_lista2_2026-11-05\" (Google Sheets), leída el 2026-11-12. Solo los distribuidores que se mantienen.",
+ "asesores": [
+  {
+   "nombre": "Victor",
+   "sucursal": "TARIJA"
+  },
+  {
+   "nombre": "Antonio",
+   "sucursal": "TARIJA"
+  },
+  {
+   "nombre": "Pablo",
+   "sucursal": "TARIJA"
+  },
+  {
+   "nombre": "Richard",
+   "sucursal": "TARIJA"
+  },
+  {
+   "nombre": "Martin",
+   "sucursal": "SUCRE"
+  },
+  {
+   "nombre": "Dieter",
+   "sucursal": "SUCRE"
+  },
+  {
+   "nombre": "Daniela",
+   "sucursal": "SUCRE"
+  },
+  {
+   "nombre": "Carolina",
+   "sucursal": "LA PAZ"
+  }
+ ],
+ "distribuidores": [
+  {
+   "codigo": "24266",
+   "nombre": "AGRO BELEN",
+   "ciudad": "Tarija",
+   "asesor": "Antonio",
+   "observacion": null
+  },
+  {
+   "codigo": "8412",
+   "nombre": "AGROPECUARIA LA FORTALEZA",
+   "ciudad": "Tarija",
+   "asesor": "Antonio",
+   "observacion": null
+  },
+  {
+   "codigo": "23090",
+   "nombre": "AGUASER",
+   "ciudad": "Tarija",
+   "asesor": "Victor",
+   "observacion": null
+  },
+  {
+   "codigo": "59",
+   "nombre": "ALDO ARANIBAR BORDA",
+   "ciudad": "Tarija",
+   "asesor": "Antonio",
+   "observacion": null
+  },
+  {
+   "codigo": "21685",
+   "nombre": "ALEJANDRO KENZO ZUÑIGA OKASAKI",
+   "ciudad": "La Paz",
+   "asesor": "Carolina",
+   "observacion": null
+  },
+  {
+   "codigo": "21686",
+   "nombre": "AMPARO MAGALY MENDOZA MONROY",
+   "ciudad": "La Paz",
+   "asesor": "Carolina",
+   "observacion": "PARTE DEL GRUPO MENDOZA"
+  },
+  {
+   "codigo": "11011",
+   "nombre": "ANA DANIELA CERVANTES",
+   "ciudad": "Sucre",
+   "asesor": "Daniela",
+   "observacion": null
+  },
+  {
+   "codigo": "753",
+   "nombre": "ANDREA ZURITA COPA DE TOLABA",
+   "ciudad": "Tarija",
+   "asesor": "Antonio",
+   "observacion": null
+  },
+  {
+   "codigo": "2942",
+   "nombre": "ANTONIO MARCA ALA",
+   "ciudad": "Tarija",
+   "asesor": "Antonio",
+   "observacion": null
+  },
+  {
+   "codigo": "20498",
+   "nombre": "ANTONIO SOTO MEDRANO",
+   "ciudad": "Tarija",
+   "asesor": "Victor",
+   "observacion": null
+  },
+  {
+   "codigo": "21542",
+   "nombre": "AZUR DE MARCO ANTONIO ROJAS GUTIERREZ",
+   "ciudad": "La Paz",
+   "asesor": "Carolina",
+   "observacion": null
+  },
+  {
+   "codigo": "14168",
+   "nombre": "BIJAN MOHEBBI",
+   "ciudad": "Tarija",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "21687",
+   "nombre": "CARLOS CARVAJAL SILVA",
+   "ciudad": "La Paz",
+   "asesor": "Carolina",
+   "observacion": null
+  },
+  {
+   "codigo": "2960",
+   "nombre": "CASA YAYITA",
+   "ciudad": "Tarija",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "4245",
+   "nombre": "CELFRAN SRL",
+   "ciudad": "Tarija",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "19917",
+   "nombre": "COMERCIAL D Y J",
+   "ciudad": "Sucre",
+   "asesor": "Dieter",
+   "observacion": null
+  },
+  {
+   "codigo": "17834",
+   "nombre": "COMERCIAL UNION",
+   "ciudad": "Tarija",
+   "asesor": "Victor",
+   "observacion": null
+  },
+  {
+   "codigo": "22078",
+   "nombre": "DANIEL DAVALOS",
+   "ciudad": "Tarija",
+   "asesor": "Antonio",
+   "observacion": null
+  },
+  {
+   "codigo": "14691",
+   "nombre": "DE GRANDCHANT - TERMOGAS SRL.",
+   "ciudad": "La Paz",
+   "asesor": "Carolina",
+   "observacion": null
+  },
+  {
+   "codigo": "18563",
+   "nombre": "DESTI-BOL S.R.L.",
+   "ciudad": "Cochabamba",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "13038",
+   "nombre": "ECOSIB DE IGOR ANTORIANO",
+   "ciudad": "La Paz",
+   "asesor": "Carolina",
+   "observacion": null
+  },
+  {
+   "codigo": "12541",
+   "nombre": "EDUARDO ORTUBE",
+   "ciudad": "Sucre",
+   "asesor": "Daniela",
+   "observacion": null
+  },
+  {
+   "codigo": "15396",
+   "nombre": "ELIDIO WILSON RUEDA FERNANDEZ",
+   "ciudad": "Santa Cruz",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "20745",
+   "nombre": "ELIZABETH OJEDA IBAÑEZ",
+   "ciudad": "Tarija",
+   "asesor": "Pablo",
+   "observacion": null
+  },
+  {
+   "codigo": "8156",
+   "nombre": "FERNANDO LAURAYZA",
+   "ciudad": "La Paz",
+   "asesor": "Carolina",
+   "observacion": null
+  },
+  {
+   "codigo": "19716",
+   "nombre": "FLEXYPLAS S.A.",
+   "ciudad": "Cochabamba",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "16023",
+   "nombre": "FONTANERO SRL",
+   "ciudad": "Santa Cruz",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "2516",
+   "nombre": "FREDDY CARDOZO",
+   "ciudad": "Tarija",
+   "asesor": "Victor",
+   "observacion": null
+  },
+  {
+   "codigo": "21688",
+   "nombre": "GENERVOLT DE ROXANA MENDOZA",
+   "ciudad": "La Paz",
+   "asesor": "Carolina",
+   "observacion": null
+  },
+  {
+   "codigo": "23802",
+   "nombre": "GEREMIAS ESPADA",
+   "ciudad": "Sucre",
+   "asesor": "Dieter",
+   "observacion": null
+  },
+  {
+   "codigo": "23652",
+   "nombre": "HAROLD FLORES",
+   "ciudad": "Tarija",
+   "asesor": "Victor",
+   "observacion": null
+  },
+  {
+   "codigo": "19357",
+   "nombre": "HERIBERTO FARELL ORELLANA",
+   "ciudad": "Tarija",
+   "asesor": "Victor",
+   "observacion": null
+  },
+  {
+   "codigo": "19898",
+   "nombre": "HIDRAREP S.R.L.",
+   "ciudad": "Santa Cruz",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "20255",
+   "nombre": "HIDROFER",
+   "ciudad": "Tarija",
+   "asesor": "Victor",
+   "observacion": null
+  },
+  {
+   "codigo": "21020",
+   "nombre": "HIDROTODO S.R.L.",
+   "ciudad": "Santa Cruz",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "23922",
+   "nombre": "IBHAR ISRAEL GOMEZ MOLLO",
+   "ciudad": "Tarija",
+   "asesor": "Pablo",
+   "observacion": null
+  },
+  {
+   "codigo": "1643",
+   "nombre": "IMPORMAQ",
+   "ciudad": "Santa Cruz",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "16167",
+   "nombre": "INSTACOM SRL",
+   "ciudad": "Santa Cruz",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "3771",
+   "nombre": "JHONNY ROJAS",
+   "ciudad": "Cochabamba",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "13322",
+   "nombre": "JOSE LUIS FARFAN RODRIGUEZ",
+   "ciudad": "Tarija",
+   "asesor": "Victor",
+   "observacion": null
+  },
+  {
+   "codigo": "4578",
+   "nombre": "LUIS ALBERTO ZAMBRANA MEALLA",
+   "ciudad": "Tarija",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "23993",
+   "nombre": "MARIELA SANCHEZ SERRANO",
+   "ciudad": "Sucre",
+   "asesor": "Dieter",
+   "observacion": null
+  },
+  {
+   "codigo": "23704",
+   "nombre": "MARIO RAMOS YUCRA",
+   "ciudad": "Tarija",
+   "asesor": "Victor",
+   "observacion": null
+  },
+  {
+   "codigo": "20885",
+   "nombre": "MARIO VALDEZ GUTIERREZ",
+   "ciudad": "Tarija",
+   "asesor": "Victor",
+   "observacion": null
+  },
+  {
+   "codigo": "11254",
+   "nombre": "MI PISCINA.COM LTDA",
+   "ciudad": "Tarija",
+   "asesor": "Victor",
+   "observacion": null
+  },
+  {
+   "codigo": "20679",
+   "nombre": "MULTIEQUIPOS SRL",
+   "ciudad": "Santa Cruz",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "24421",
+   "nombre": "NICOLAS ALARCON",
+   "ciudad": "Tarija",
+   "asesor": "Antonio",
+   "observacion": null
+  },
+  {
+   "codigo": "12993",
+   "nombre": "OMAR JOSUE QUISPE LOPEZ",
+   "ciudad": "Tarija",
+   "asesor": "Pablo",
+   "observacion": null
+  },
+  {
+   "codigo": "23781",
+   "nombre": "ORLANDO ROMAN GAYTE ZARDAN",
+   "ciudad": "Tarija",
+   "asesor": "Pablo",
+   "observacion": null
+  },
+  {
+   "codigo": "19984",
+   "nombre": "OSCAR GUILLARTE",
+   "ciudad": "Tarija",
+   "asesor": "Antonio",
+   "observacion": null
+  },
+  {
+   "codigo": "9556",
+   "nombre": "PEDRO RUBEN SUEIRO SANCHEZ",
+   "ciudad": "Tarija",
+   "asesor": "Victor",
+   "observacion": null
+  },
+  {
+   "codigo": "3076",
+   "nombre": "RAYO DE LUZ IMPORTACIONES Y REPRESENTACIONES (CALDERON)",
+   "ciudad": "La Paz",
+   "asesor": "Carolina",
+   "observacion": null
+  },
+  {
+   "codigo": "23708",
+   "nombre": "ROCASA SRL",
+   "ciudad": "La Paz",
+   "asesor": "Carolina",
+   "observacion": null
+  },
+  {
+   "codigo": "21682",
+   "nombre": "SKLA LTDA",
+   "ciudad": "Santa Cruz",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "21543",
+   "nombre": "SOLMA DE CARMEN FRANCISCA CHOQUE QUISPE",
+   "ciudad": "La Paz",
+   "asesor": "Carolina",
+   "observacion": null
+  },
+  {
+   "codigo": "3262",
+   "nombre": "TACARAYA",
+   "ciudad": "Tarija",
+   "asesor": "Pablo",
+   "observacion": null
+  },
+  {
+   "codigo": "23418",
+   "nombre": "TECMAINS",
+   "ciudad": "La Paz",
+   "asesor": "Carolina",
+   "observacion": "Caso especial: también compra en Tarija; asignado a La Paz"
+  },
+  {
+   "codigo": "11017",
+   "nombre": "TECPOOLBOLIVIA",
+   "ciudad": "Tarija",
+   "asesor": "Richard",
+   "observacion": null
+  },
+  {
+   "codigo": "1603",
+   "nombre": "TRICON",
+   "ciudad": "Tarija",
+   "asesor": "Victor",
+   "observacion": null
+  },
+  {
+   "codigo": "11180",
+   "nombre": "WENCESLAO ARECO TOLABA",
+   "ciudad": "Tarija",
+   "asesor": "Antonio",
+   "observacion": null
+  },
+  {
+   "codigo": "9468",
+   "nombre": "WILMAR VILLENA CARDOZO",
+   "ciudad": "Tarija",
+   "asesor": "Richard",
+   "observacion": null
+  }
+ ]
+}

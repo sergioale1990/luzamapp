@@ -1,0 +1,170 @@
+services:
+
+  sqlserver-proyecto:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      # Tope de memoria de SQL Server. Sin tope ocupa casi toda la RAM del
+      # equipo, lo que importa en un servidor chico (p. ej. un NAS de 8 GB).
+      MSSQL_MEMORY_LIMIT_MB: ${SQLSERVER_MEMORIA_MB:-2048}
+    ports:
+      # Solo accesible desde el propio servidor (127.0.0.1), para administrarla
+      # con SSMS por tunel o escritorio remoto. No se publica en la red.
+      - "127.0.0.1:14333:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -C || /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1'"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+
+  db-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    depends_on:
+      sqlserver-proyecto:
+        condition: service_healthy
+    environment:
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      CATALOGO_DB_HOST: sqlserver-proyecto
+      CATALOGO_DB_PASSWORD: ${CATALOGO_DB_PASSWORD}
+    entrypoint: ["/bin/bash", "/docker-entrypoint-initdb.d/run-init.sh"]
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    restart: "no"
+
+  catalogo-service:
+    build: ./catalogo-service
+    image: luzam/catalogo-service:latest
+    depends_on:
+      sqlserver-proyecto:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_OPCIONES:--Xmx384m}
+      CATALOGO_DB_HOST: sqlserver-proyecto
+      CATALOGO_DB_PORT: "1433"
+      CATALOGO_DB_NAME: ${CATALOGO_DB_NAME}
+      CATALOGO_DB_USER: ${CATALOGO_DB_USER}
+      CATALOGO_DB_PASSWORD: ${CATALOGO_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_SHARED_SECRET: ${INTERNAL_SHARED_SECRET}
+      SYNC_SERVICE_URL: http://sync-service:8080
+      IMAGENES_DIR: /data/imagenes
+    volumes:
+      - imagenes_productos:/data/imagenes
+    restart: unless-stopped
+
+  sync-service:
+    build: ./sync-service
+    image: luzam/sync-service:latest
+    depends_on:
+      sqlserver-proyecto:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_OPCIONES:--Xmx384m}
+      CATALOGO_DB_HOST: sqlserver-proyecto
+      CATALOGO_DB_PORT: "1433"
+      CATALOGO_DB_NAME: ${CATALOGO_DB_NAME}
+      CATALOGO_DB_USER: ${CATALOGO_DB_USER}
+      CATALOGO_DB_PASSWORD: ${CATALOGO_DB_PASSWORD}
+      ERP_DB_HOST: ${ERP_DB_HOST}
+      ERP_DB_PORT: ${ERP_DB_PORT}
+      ERP_DB_NAME: ${ERP_DB_NAME}
+      ERP_DB_USER: ${ERP_DB_USER}
+      ERP_DB_PASSWORD: ${ERP_DB_PASSWORD}
+      ERP_VISTA_PRECIOS: ${ERP_VISTA_PRECIOS}
+      ERP_DB_ENCRYPT: ${ERP_DB_ENCRYPT:-false}
+      INTERNAL_SHARED_SECRET: ${INTERNAL_SHARED_SECRET}
+    # Sin "ports": este servicio NUNCA se expone fuera de la red de Docker.
+    restart: unless-stopped
+
+  reportes-service:
+    build: ./reportes-service
+    image: luzam/reportes-service:latest
+    depends_on:
+      - catalogo-service
+    environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_OPCIONES:--Xmx384m}
+      JWT_SECRET: ${JWT_SECRET}
+      CATALOGO_SERVICE_URL: http://catalogo-service:8080
+      IMAGENES_DIR: /data/imagenes
+    volumes:
+      - imagenes_productos:/data/imagenes:ro
+    restart: unless-stopped
+
+  # Gestion y reportes (antes aplicacion de escritorio Python v2.3).
+  # Lee el ERP directamente; las actualizaciones masivas solo se ejecutan
+  # si PERMITIR_ESCRITURA_ERP=si. Sin "ports": solo se llega por nginx.
+  analitica-service:
+    build: ./analitica-service
+    image: luzam/analitica-service:latest
+    depends_on:
+      sqlserver-proyecto:
+        condition: service_healthy
+    environment:
+      DB_SERVER: ${ERP_DB_HOST}
+      DB_PORT: ${ERP_DB_PORT}
+      DB_NAME: ${ERP_DB_NAME}
+      DB_USER: ${ANALITICA_DB_USER}
+      DB_PASSWORD: ${ANALITICA_DB_PASSWORD}
+      # Usuario aparte, solo para aplicar actualizaciones masivas.
+      DB_WRITE_USER: ${ANALITICA_DB_WRITE_USER:-}
+      DB_WRITE_PASSWORD: ${ANALITICA_DB_WRITE_PASSWORD:-}
+      DB_ENCRYPT: "no"
+      DB_TRUST_SERVER_CERTIFICATE: "yes"
+      DB_TIMEOUT: "30"
+      JWT_SECRET: ${JWT_SECRET}
+      PERMITIR_ESCRITURA_ERP: ${PERMITIR_ESCRITURA_ERP:-no}
+      # Rol -> modulo. Cambiarlos aqui no cambia el menu del frontend
+      # (frontend/src/permisos.js): mantener ambos iguales.
+      ANALITICA_ROLES_COMPARATIVOS: "ADMIN,VENTAS"
+      ANALITICA_ROLES_DISTRIBUIDORES: "ADMIN,GERENCIA"
+      ANALITICA_ROLES_GESTION: "ADMIN"
+      ANALITICA_ROLES_ACTUALIZACIONES: "ADMIN"
+      ANALITICA_ROLES_CARTERA: "ADMIN"
+      # Base propia del proyecto: cartera de distribuidores y resumen del tablero.
+      CATALOGO_DB_HOST: sqlserver-proyecto
+      CATALOGO_DB_PORT: "1433"
+      CATALOGO_DB_NAME: ${CATALOGO_DB_NAME}
+      CATALOGO_DB_USER: ${CATALOGO_DB_USER}
+      CATALOGO_DB_PASSWORD: ${CATALOGO_DB_PASSWORD}
+      # El tablero de distribuidores se reconstruye desde el ERP una vez al dia
+      # a esta hora (Bolivia). Vacio = solo manual. Anios de historia: minimo 2.
+      DIST_ACTUALIZACION_HORA: ${DIST_ACTUALIZACION_HORA:-02:30}
+      DIST_HISTORIA_ANIOS: ${DIST_HISTORIA_ANIOS:-3}
+      TZ: America/La_Paz
+    volumes:
+      - analitica_datos:/data
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    image: luzam/frontend:latest
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.25-alpine
+    depends_on:
+      - catalogo-service
+      - reportes-service
+      - analitica-service
+      - frontend
+    ports:
+      # Por ahora HTTP plano en el 80: nginx.conf todavia no tiene un
+      # certificado configurado (listen 80, sin bloque ssl). Acceder con
+      # http://localhost/ , no https. Antes de exponerlo en la red de la
+      # empresa hay que agregar un certificado (interno o corporativo) y
+      # cambiar esto a "443:443" con "listen 443 ssl;" en nginx.conf
+      # (ver seccion 6 del documento de arquitectura).
+      - "${PUERTO_WEB:-80}:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - imagenes_productos:/data/imagenes:ro
+    restart: unless-stopped
+
+volumes:
+  sqlserver_data:
+  imagenes_productos:
+  analitica_datos:

@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <style>
+        @page {
+            size: A4;
+            margin: 2cm 1.5cm 2.5cm 1.5cm;
+            @bottom-center {
+                content: "Página " counter(page) " de " counter(pages);
+                font-size: 9px;
+                color: #666666;
+            }
+        }
+        body {
+            font-family: "Helvetica", "Arial", sans-serif;
+            color: #1f2933;
+            font-size: 11px;
+        }
+        header {
+            padding: 10px 14px;
+            margin: -6px -6px 0 -6px;
+            border-radius: 0 0 10px 10px;
+            background-image: linear-gradient(100deg, #fdecec 0%, #eef7fd 100%);
+        }
+        .logo-empresa {
+            height: 52px;
+            display: block;
+            margin-bottom: 6px;
+        }
+        .empresa-nombre {
+            font-size: 18px;
+            font-weight: bold;
+            color: #B90B14;
+        }
+        .empresa-contacto {
+            font-size: 9px;
+            color: #4e5359;
+        }
+        /* Franja de marca con degrade real rojo -> azul del isologo
+           (soportado por openhtmltopdf via linear-gradient como
+           background-image), en vez de los dos bloques solidos de antes. */
+        .franja-marca {
+            height: 6px;
+            border-radius: 3px;
+            margin: 10px 0 16px 0;
+            background-image: linear-gradient(90deg, #B90B14 0%, #7d1a4a 55%, #0492E1 100%);
+        }
+        .linea-titulo {
+            display: inline-block;
+            font-size: 14px;
+            font-weight: bold;
+            color: #ffffff;
+            padding: 5px 16px;
+            border-radius: 14px;
+            margin: 4px 0 8px 0;
+            background-image: linear-gradient(90deg, #B90B14 0%, #0492E1 130%);
+        }
+        .fecha-generacion {
+            font-size: 10px;
+            color: #666666;
+            margin: 2px 0 4px 0;
+        }
+        .nota-moneda {
+            font-size: 10px;
+            color: #666666;
+            font-style: italic;
+            margin-bottom: 12px;
+        }
+        .grupo-titulo {
+            font-size: 13px;
+            font-weight: bold;
+            color: #ffffff;
+            padding: 7px 10px;
+            margin-top: 16px;
+            border-radius: 6px;
+            background-image: linear-gradient(90deg, #B90B14 0%, #931b3d 70%, #6a2461 100%);
+        }
+        .subgrupo-titulo {
+            font-size: 11px;
+            font-weight: bold;
+            color: #046ba6;
+            background-color: #e3f2fc;
+            padding: 4px 10px 4px 8px;
+            margin-top: 8px;
+            border-radius: 12px;
+            display: inline-block;
+        }
+        .subgrupo-titulo::before {
+            content: "●";
+            color: #0492E1;
+            margin-right: 5px;
+            font-size: 8px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 6px;
+        }
+        thead th {
+            background-color: #f0f0f0;
+            color: #1f2933;
+            text-align: left;
+            padding: 5px 8px;
+            font-size: 9px;
+            border-bottom: 2px solid #0492E1;
+        }
+        tbody td {
+            padding: 6px 8px;
+            border-bottom: 1px solid #e6e6e6;
+            vertical-align: middle;
+        }
+        tbody tr:nth-child(even) {
+            background-color: #eef7fc;
+        }
+        .col-imagen {
+            width: 55px;
+        }
+        .col-imagen img {
+            width: 45px;
+            height: 45px;
+            object-fit: contain;
+            border-radius: 5px;
+            border: 1px solid #e5e5e5;
+        }
+        .col-precio, .col-descuento {
+            text-align: right;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+        .alerta-moneda {
+            display: block;
+            color: #b00020;
+            font-size: 9px;
+            font-weight: bold;
+            font-style: normal;
+        }
+        .franja-pie {
+            height: 2px;
+            border-radius: 1px;
+            margin-top: 18px;
+            background-image: linear-gradient(90deg, #B90B14 0%, #0492E1 100%);
+        }
+        .leyenda {
+            margin-top: 8px;
+            font-size: 9px;
+            color: #666666;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <img class="logo-empresa" th:if="${logoBase64 != null and !#strings.isEmpty(logoBase64)}"
+             th:src="'data:image/png;base64,' + ${logoBase64}" alt="LUZAM SRL"/>
+        <div class="empresa-nombre" th:unless="${logoBase64 != null and !#strings.isEmpty(logoBase64)}"
+             th:text="${empresaNombre}">LUZAM SRL</div>
+        <div class="empresa-contacto" th:text="${empresaContacto}">Contacto</div>
+    </header>
+    <div class="franja-marca"></div>
+
+    <div class="linea-titulo" th:text="'Lista de precios · ' + ${lineaNombre}">Lista de precios · LEO</div>
+    <div class="fecha-generacion" th:text="'Generado el ' + ${fechaGeneracion}">Generado el 27/07/2026</div>
+    <div class="nota-moneda">Precios en USD. Se aplica el tipo de cambio del día vigente según el Banco Central de Bolivia (BCB).</div>
+
+    <div th:each="grupo : ${grupos}">
+        <div class="grupo-titulo" th:text="${grupo.nombre}">Bombas</div>
+
+        <div th:each="subgrupo : ${grupo.subgrupos}">
+            <div class="subgrupo-titulo" th:text="${subgrupo.nombre}">Bombas centrífugas</div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th class="col-imagen">Imagen</th>
+                        <th>Código de fábrica</th>
+                        <th>Descripción</th>
+                        <th class="col-precio">Precio</th>
+                        <th class="col-descuento">Descuento</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="producto : ${subgrupo.productos}">
+                        <td class="col-imagen">
+                            <img th:if="${!producto.imagenUri.isEmpty()}" th:src="${producto.imagenUri}" alt=""/>
+                        </td>
+                        <td th:text="${producto.codigoFabrica}">COD-001</td>
+                        <td>
+                            <span th:text="${producto.descripcion}">Descripción del producto</span>
+                            <span class="alerta-moneda"
+                                  th:if="${!#strings.isEmpty(producto.moneda) and !producto.moneda.equals('USD')}"
+                                  th:text="'⚠ Verificar moneda (' + ${producto.moneda} + ')'">⚠ Verificar moneda</span>
+                        </td>
+                        <td class="col-precio" th:text="${producto.precio != null ? #numbers.formatDecimal(producto.precio, 1, 'COMMA', 2, 'POINT') : '—'}">0.00</td>
+                        <td class="col-descuento" th:text="${producto.descuento != null ? #numbers.formatDecimal(producto.descuento, 1, 'POINT', 2, 'POINT') + ' %' : '—'}">0.00 %</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="franja-pie"></div>
+    <div class="leyenda">
+        Precios sujetos a modificación sin previo aviso. Confirmar disponibilidad y precio antes de realizar el pedido.
+    </div>
+</body>
+</html>
