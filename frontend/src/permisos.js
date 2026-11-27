@@ -16,6 +16,7 @@ const PERMISOS = {
   gestion: ["ADMIN"], // reportes de ventas, inventario, dataset IA
   actualizaciones: ["ADMIN"],
   cartera: ["ADMIN"], // asignar asesor y ciudad a cada distribuidor
+  taller: ["ADMIN", "VENTAS"],
   admin: ["ADMIN"], // panel de catálogo, sincronización y usuarios
 };
 
@@ -32,6 +33,7 @@ export const PANTALLAS = [
   { ruta: "/gestion/tablero-distribuidores", titulo: "Tablero distribuidores", permiso: "distribuidores", texto: "A quién fortalecer, quién está consolidado y a quién se está perdiendo." },
   { ruta: "/gestion/distribuidores", titulo: "Reporte distribuidores", permiso: "distribuidores", texto: "Ventas a clientes con lista 2 y su participación, en Excel." },
   { ruta: "/gestion/cartera", titulo: "Cartera distribuidores", permiso: "cartera", texto: "Asesor, ciudad y sucursal de cada distribuidor." },
+  { ruta: "/gestion/taller", titulo: "Taller", permiso: "taller", texto: "Ingresos, margen, técnicos y líneas del taller." },
   { ruta: "/gestion/inventario", titulo: "Inventario", permiso: "gestion", texto: "Stock histórico y ventas de un producto." },
   { ruta: "/gestion/dataset-ia", titulo: "Dataset IA", permiso: "gestion", texto: "Extracción de ventas e inventario para el proyecto de IA." },
   { ruta: "/gestion/actualizaciones", titulo: "Actualizaciones", permiso: "actualizaciones", texto: "Precios, descripciones y costos desde Excel." },

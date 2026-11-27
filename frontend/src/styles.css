@@ -351,7 +351,7 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 .globo i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 .barras { display: flex; flex-direction: column; gap: 4px; }
 .barra {
-  display: grid; grid-template-columns: minmax(70px, 140px) minmax(40px, 1fr) 72px; column-gap: 10px; row-gap: 0; align-items: center;
+  display: grid; grid-template-columns: minmax(80px, 165px) minmax(40px, 1fr) 72px; column-gap: 10px; row-gap: 0; align-items: center;
   font-size: 13px; color: #0b0b0b; background: none; border: none; padding: 4px 6px; text-align: left; border-radius: 4px; width: 100%;
 }
 button.barra { cursor: pointer; }

@@ -300,12 +300,49 @@ def distribuidores_ventas(desde: str, hasta: str, almacen: str = 'TODOS', linea:
     return limpio(datos)
 
 
+# ---------- reporte del taller ----------
+
+@api.get('/taller/sucursales')
+def taller_sucursales(u=Depends(seguridad.taller)):
+    import taller_report
+    return taller_report.sucursales()
+
+
+@api.get('/taller')
+def taller(desde: str, hasta: str, sucursales: str = '', linea: str = '', formato: str = 'json',
+           u=Depends(seguridad.taller)):
+    """Ingresos, margen, produccion por tecnico y por linea del taller."""
+    import taller_report
+    import taller_excel
+    elegidas = [s.strip() for s in sucursales.split(',') if s.strip()] or None
+    datos = taller_report.obtener(*rango(desde, hasta), elegidas, linea.strip() or None)
+    if formato == 'xlsx':
+        inicio, fin = datos['desde'], datos['hasta']
+        return exportar(f'taller_{inicio}_{fin}.xlsx', lambda ruta: taller_excel.exportar(datos, ruta))
+    # En pantalla no hace falta el detalle renglon por renglon: ese va en el Excel.
+    return limpio({k: v for k, v in datos.items() if k != 'detalle'})
+
+
+@api.get('/taller/comparativo')
+def taller_comparativo(desde_anterior: str, hasta_anterior: str, desde: str, hasta: str,
+                       sucursales: str = '', formato: str = 'json', u=Depends(seguridad.taller)):
+    """Compara dos periodos del taller por linea de repuesto, clase de trabajo y tecnico."""
+    import taller_report
+    import taller_excel
+    elegidas = [s.strip() for s in sucursales.split(',') if s.strip()] or None
+    datos = taller_report.comparar(rango(desde_anterior, hasta_anterior), rango(desde, hasta), elegidas)
+    if formato == 'xlsx':
+        a, b = datos['periodos']
+        return exportar(f"taller_comparativo_{a['desde']}_{b['hasta']}.xlsx",
+                        lambda ruta: taller_excel.exportar_comparativo(datos, ruta))
+    return limpio(datos)
+
+
 # ---------- tablero de distribuidores (lee el resumen, no el ERP) ----------
 
 class Asesor(BaseModel):
     nombre: str
     sucursal: str
-    codigo_vendedor: str | None = None
     activo: bool = True
 
 
@@ -377,8 +414,11 @@ def distribuidores_ficha(codigo: str, desde: str = '', hasta: str = '', u=Depend
         distribuidor = next((d for d in cartera.listar_distribuidores(conn) if d['codigo'] == codigo.strip()), None)
         if not distribuidor:
             raise HTTPException(404, 'Ese cliente no está en la cartera de distribuidores.')
-        asesores = {a['codigo_vendedor']: a['nombre'] for a in cartera.listar_asesores(conn) if a['codigo_vendedor']}
-        return limpio(dist_tablero.detalle(dist_resumen.leer_resumen(conn), distribuidor, desde, hasta, actual, asesores))
+        # Nombres del registro de personas del ERP; si algun codigo no esta
+        # ahi, se usa el asesor que lo tenga configurado en la cartera.
+        nombres = {a['codigo_vendedor']: a['nombre'] for a in cartera.listar_asesores(conn) if a['codigo_vendedor']}
+        nombres.update(dist_resumen.leer_vendedores(conn))
+        return limpio(dist_tablero.detalle(dist_resumen.leer_resumen(conn), distribuidor, desde, hasta, actual, nombres))
     finally:
         conn.close()
 

@@ -21,6 +21,8 @@ PERMISOS = {
     "distribuidores": _roles("ANALITICA_ROLES_DISTRIBUIDORES", "ADMIN,GERENCIA"),
     # Reportes de ventas, inventario por producto, Dataset IA y prueba de conexión.
     "gestion": _roles("ANALITICA_ROLES_GESTION", "ADMIN"),
+    # Reporte del taller (ingresos, margen, tecnicos y lineas).
+    "taller": _roles("ANALITICA_ROLES_TALLER", "ADMIN,VENTAS"),
     # Mantener la cartera de distribuidores (asesor, ciudad) y forzar la
     # actualización de datos del tablero. Ver el tablero es "distribuidores".
     "cartera": _roles("ANALITICA_ROLES_CARTERA", "ADMIN"),

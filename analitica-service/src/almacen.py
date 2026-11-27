@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS dist_ventas_mes (
     mes TEXT NOT NULL, codigo_cliente TEXT NOT NULL, almacen TEXT NOT NULL, linea_id TEXT NOT NULL,
     linea_nombre TEXT NOT NULL, vendedor TEXT NOT NULL, ventas TEXT NOT NULL, margen TEXT NOT NULL,
     ventas_sin_costo TEXT NOT NULL, renglones INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS dist_vendedores (codigo TEXT NOT NULL PRIMARY KEY, nombre TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS dist_totales_mes (mes TEXT NOT NULL, almacen TEXT NOT NULL, ventas TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS dist_cargas (
     id INTEGER PRIMARY KEY AUTOINCREMENT, inicio TEXT NOT NULL, fin TEXT, estado TEXT NOT NULL,

@@ -37,10 +37,16 @@ def venta(cliente, fecha, monto, linea=398, nombre='LEO', almacen_='05494', vend
                 kardex_cost=None if costo is None else D(str(-costo)))
 
 
+# Registro de personas del ERP (epersona): de ahí salen los nombres de los
+# vendedores. 2882 no está: ese código debe mostrarse sin nombre.
+PERSONAS = [(7, 'VICTOR ARANDA  '), (11, 'CAROLINA PAZ'), (3470, 'MARTIN SORUCO'), (99, '   ')]
+
+
 class ErpFalso:
     """Devuelve los renglones cuyo cliente y fecha entran en la consulta."""
-    def __init__(self, renglones, fallar=False):
+    def __init__(self, renglones, fallar=False, personas=PERSONAS):
         self.renglones, self.fallar, self.sentencias = renglones, fallar, []
+        self.personas = personas
 
     def __call__(self, database=None):
         return self
@@ -52,6 +58,12 @@ class ErpFalso:
         self.sentencias.append(sql)
         if self.fallar:
             raise RuntimeError('ERP no disponible')
+        if 'FROM epersona' in sql:
+            if self.personas is None:
+                raise RuntimeError('El usuario no tiene permiso sobre epersona')
+            self.description = [('person_id',), ('person_name',)]
+            self._filas = list(self.personas)
+            return
         desde, hasta = p[-2], p[-1]
         if 'OUTER APPLY' in sql:
             clientes = {str(x) for x in p[4:-2]}
@@ -146,6 +158,21 @@ class ResumenTest(Base):
         stihl = acumulado[('2026-03', '1603', '05494', '45', '7')]
         self.assertEqual((stihl['linea_nombre'], stihl['ventas'], stihl['renglones']), ('STIHL', D('500'), 2))
 
+    def test_nombres_de_vendedores(self):
+        erp = ErpFalso([venta(1603, datetime(2026, 3, 5), 1000, costo=400, vendedor=7),
+                        venta(1603, datetime(2026, 4, 5), 500, costo=200, vendedor=2882)])
+        dist_resumen.reconstruir('admin', erp, HOY)
+        # Solo se guardan los códigos que vendieron y tienen nombre con texto.
+        self.assertEqual(dist_resumen.leer_vendedores(self.conn), {'7': 'VICTOR ARANDA'})
+
+    def test_sin_acceso_a_personas_la_carga_igual_termina(self):
+        erp = ErpFalso([venta(1603, datetime(2026, 3, 5), 1000, costo=400)], personas=None)
+        r = dist_resumen.reconstruir('admin', erp, HOY)
+        self.assertEqual(r['estado'], 'OK')
+        self.assertIn('nombres de los vendedores', r['mensaje'])
+        self.assertEqual(dist_resumen.leer_vendedores(self.conn), {})
+        self.assertEqual(len(dist_resumen.leer_resumen(self.conn)), 1, 'las ventas sí se guardan')
+
     def test_reconstruir_reemplaza_y_conserva_ante_error(self):
         erp = ErpFalso([venta(1603, datetime(2026, 3, 5), 1000, costo=400),
                         venta(1603, datetime(2025, 3, 5), 800, costo=300),
@@ -233,8 +260,8 @@ class TableroTest(unittest.TestCase):
                       ventas=D(1000), margen=D(300), ventas_sin_costo=D(0), renglones=1),
                  dict(mes='2026-04', codigo_cliente='1', almacen='05406', linea_id='58', linea_nombre='VULCANO', vendedor='9',
                       ventas=D(500), margen=D(100), ventas_sin_costo=D(0), renglones=1)]
-        f = dist_tablero.detalle(filas, dict(codigo='1'), '2026-01', '2026-11', '2026-11', {'7': 'Victor'})
-        self.assertEqual([v['nombre'] for v in f['vendedores']], ['Victor (7)', 'Vendedor 9'])
+        f = dist_tablero.detalle(filas, dict(codigo='1'), '2026-01', '2026-11', '2026-11', {'7': 'VICTOR ARANDA'})
+        self.assertEqual([v['nombre'] for v in f['vendedores']], ['VICTOR ARANDA', 'Vendedor 9'])
         self.assertEqual([s['nombre'] for s in f['sucursales']], ['TARIJA', 'LA PAZ'])
         self.assertEqual(f['lineas'][0]['participacion'], D(1000) / D(1500))
 
@@ -279,6 +306,9 @@ class ApiTest(Base):
         self.assertEqual(t['indicadores']['distribuidores'], 61)
         self.assertFalse(t['puede_administrar'])
         self.assertEqual(t['carga']['ultima_correcta']['estado'], 'OK')
+        ficha = self.cliente.get('/api/analitica/distribuidores/tablero/1603?desde=2026-01&hasta=2026-10',
+                                 headers=self.cabecera('GERENCIA')).json()
+        self.assertEqual([v['nombre'] for v in ficha['vendedores']][:1], ['VICTOR ARANDA'])
         tecmains = next(d for d in t['distribuidores'] if d['codigo'] == '23418')
         self.assertEqual(tecmains['fuera_de_sucursal'], 700)        # La Paz comprando en Tarija
         self.assertEqual(self.cliente.get('/api/analitica/distribuidores/tablero?desde=2026-13',

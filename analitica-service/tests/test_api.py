@@ -171,11 +171,11 @@ class ApiTest(unittest.TestCase):
     def test_sistema_informa_los_permisos_del_rol(self):
         self.assertEqual(self.cliente.get('/api/analitica/sistema', headers=cabecera('VENDEDOR')).status_code, 403)
         self.assertEqual(self.cliente.get('/api/analitica/sistema', headers=cabecera('VENTAS')).json()['permisos'],
-                         ['comparativos'])
+                         ['comparativos', 'taller'])
         self.assertEqual(self.cliente.get('/api/analitica/sistema', headers=cabecera('GERENCIA')).json()['permisos'],
                          ['distribuidores'])
         r = self.cliente.get('/api/analitica/sistema', headers=cabecera())
-        self.assertEqual(r.json()['permisos'], ['actualizaciones', 'cartera', 'comparativos', 'distribuidores', 'gestion'])
+        self.assertEqual(r.json()['permisos'], ['actualizaciones', 'cartera', 'comparativos', 'distribuidores', 'gestion', 'taller'])
         self.assertEqual(r.json()['base'], db.database_name())
 
     def test_comparativo_consulta_clasifica_y_exporta(self):

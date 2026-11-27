@@ -246,7 +246,7 @@ def construir(filas, totales, distribuidores, desde, hasta, hoy_mes, sucursal=No
     )
 
 
-def detalle(filas, distribuidor, desde, hasta, hoy_mes, asesores_por_codigo):
+def detalle(filas, distribuidor, desde, hasta, hoy_mes, nombres_vendedores):
     """Ficha de un distribuidor: historia mensual, líneas y quién le vendió."""
     meses_periodo = set(rango(desde, hasta))
     serie, lineas, vendedores, sucursales = {}, {}, {}, {}
@@ -256,8 +256,8 @@ def detalle(filas, distribuidor, desde, hasta, hoy_mes, asesores_por_codigo):
         _sumar(serie.setdefault(f['mes'], _nuevo()), f)
         if f['mes'] in meses_periodo:
             _sumar(lineas.setdefault(f['linea_id'], dict(_nuevo(), nombre=f['linea_nombre'])), f)
-            nombre = asesores_por_codigo.get(f['vendedor'])
-            etiqueta = f"{nombre} ({f['vendedor']})" if nombre else f"Vendedor {f['vendedor']}"
+            nombre = nombres_vendedores.get(f['vendedor'])
+            etiqueta = nombre or f"Vendedor {f['vendedor']}"
             _sumar(vendedores.setdefault(etiqueta, dict(_nuevo(), nombre=etiqueta)), f)
             suc = cartera.ALMACEN_A_SUCURSAL.get(f['almacen'], f['almacen'])
             _sumar(sucursales.setdefault(suc, dict(_nuevo(), nombre=suc)), f)

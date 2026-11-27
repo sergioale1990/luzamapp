@@ -71,21 +71,20 @@ def _asesor(conn, asesor_id):
 def guardar_asesor(conn, datos, asesor_id=None):
     nombre = _texto(datos.get('nombre'), 'el nombre del asesor', 100)
     sucursal = _sucursal(datos.get('sucursal'))
-    codigo = _texto(datos.get('codigo_vendedor'), 'el código de vendedor', 30, obligatorio=False)
     activo = 1 if datos.get('activo', True) else 0
     repetido = almacen.consultar(conn, 'SELECT id FROM dist_asesores WHERE UPPER(nombre) = ?', nombre.upper())
     if repetido and repetido[0][0] != asesor_id:
         raise ValueError(f'Ya existe un asesor llamado {nombre}.')
     if asesor_id is None:
-        almacen.ejecutar(conn, 'INSERT INTO dist_asesores (nombre, sucursal, codigo_vendedor, activo) VALUES (?, ?, ?, ?)',
-                         nombre, sucursal, codigo, activo)
+        almacen.ejecutar(conn, 'INSERT INTO dist_asesores (nombre, sucursal, activo) VALUES (?, ?, ?)',
+                         nombre, sucursal, activo)
     else:
         _asesor(conn, asesor_id)
         if not activo and almacen.consultar(
                 conn, 'SELECT COUNT(*) FROM dist_distribuidores WHERE asesor_id = ? AND activo = 1', asesor_id)[0][0]:
             raise ValueError('Ese asesor tiene distribuidores activos. Reasígnalos antes de desactivarlo.')
-        almacen.ejecutar(conn, 'UPDATE dist_asesores SET nombre = ?, sucursal = ?, codigo_vendedor = ?, activo = ? WHERE id = ?',
-                         nombre, sucursal, codigo, activo, asesor_id)
+        almacen.ejecutar(conn, 'UPDATE dist_asesores SET nombre = ?, sucursal = ?, activo = ? WHERE id = ?',
+                         nombre, sucursal, activo, asesor_id)
     conn.commit()
 
 

@@ -4,7 +4,7 @@ import Pagina, { Mensajes, useAccion } from "../../components/Pagina.jsx";
 
 const SUCURSALES = { TARIJA: "Tarija", SUCRE: "Sucre", "LA PAZ": "La Paz" };
 const NUEVO_DISTRIBUIDOR = { codigo: "", nombre: "", ciudad: "", asesor_id: "", observacion: "" };
-const NUEVO_ASESOR = { nombre: "", sucursal: "TARIJA", codigo_vendedor: "" };
+const NUEVO_ASESOR = { nombre: "", sucursal: "TARIJA" };
 
 export default function Cartera() {
   const [datos, setDatos] = useState(null);
@@ -106,11 +106,11 @@ export default function Cartera() {
           <div className="panel">
             <h2>Asesores ({datos.asesores.length})</h2>
             <p className="nota">
-              La sucursal de un distribuidor es siempre la de su asesor. El código de vendedor del ERP es opcional:
-              sirve para mostrar el nombre del asesor en "Quién le vendió" dentro de la ficha de cada distribuidor.
+              La sucursal de un distribuidor es siempre la de su asesor. Los nombres de quienes hicieron cada venta
+              no se cargan aquí: salen del registro de personas del ERP en cada actualización de datos.
             </p>
             <table className="tabla-productos editable" style={{ maxWidth: 820 }}>
-              <thead><tr><th>Asesor</th><th>Sucursal</th><th>Código vendedor ERP</th><th>Estado</th><th></th></tr></thead>
+              <thead><tr><th>Asesor</th><th>Sucursal</th><th>Estado</th><th></th></tr></thead>
               <tbody>
                 {datos.asesores.map((a) => (asesorEdicion && asesorEdicion.id === a.id ? (
                   <tr key={a.id}>
@@ -120,7 +120,6 @@ export default function Cartera() {
                         {Object.entries(SUCURSALES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                       </select>
                     </td>
-                    <td><input value={asesorEdicion.codigo_vendedor || ""} onChange={(e) => setAsesorEdicion({ ...asesorEdicion, codigo_vendedor: e.target.value })} /></td>
                     <td>
                       <label className="casilla"><input type="checkbox" checked={asesorEdicion.activo}
                         onChange={(e) => setAsesorEdicion({ ...asesorEdicion, activo: e.target.checked })} />Activo</label>
@@ -132,7 +131,7 @@ export default function Cartera() {
                   </tr>
                 ) : (
                   <tr key={a.id} className={a.activo ? "" : "fila-sin-stock"}>
-                    <td>{a.nombre}</td><td>{SUCURSALES[a.sucursal]}</td><td>{a.codigo_vendedor || "—"}</td>
+                    <td>{a.nombre}</td><td>{SUCURSALES[a.sucursal]}</td>
                     <td>{a.activo ? "Activo" : "Inactivo"}</td>
                     <td><button type="button" className="boton-secundario-accion" onClick={() => setAsesorEdicion({ ...a })}>Editar</button></td>
                   </tr>
@@ -145,9 +144,6 @@ export default function Cartera() {
                 <select value={nuevoAsesor.sucursal} onChange={(e) => setNuevoAsesor({ ...nuevoAsesor, sucursal: e.target.value })}>
                   {Object.entries(SUCURSALES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
-              </label>
-              <label>Código vendedor ERP (opcional)
-                <input value={nuevoAsesor.codigo_vendedor} onChange={(e) => setNuevoAsesor({ ...nuevoAsesor, codigo_vendedor: e.target.value })} />
               </label>
               <button type="submit" disabled={accion.ocupado}>Agregar asesor</button>
             </form>

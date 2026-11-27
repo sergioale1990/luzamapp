@@ -15,6 +15,7 @@ import Actualizaciones from "./pages/gestion/Actualizaciones.jsx";
 import Usuarios from "./pages/gestion/Usuarios.jsx";
 import TableroDistribuidores from "./pages/gestion/TableroDistribuidores.jsx";
 import Cartera from "./pages/gestion/Cartera.jsx";
+import Taller from "./pages/gestion/Taller.jsx";
 import { api } from "./api.js";
 import { puede } from "./permisos.js";
 
@@ -40,6 +41,7 @@ const RUTAS = [
   ["/gestion/distribuidores", Distribuidores, "distribuidores"],
   ["/gestion/tablero-distribuidores", TableroDistribuidores, "distribuidores"],
   ["/gestion/cartera", Cartera, "cartera"],
+  ["/gestion/taller", Taller, "taller"],
   ["/gestion/actualizaciones", Actualizaciones, "actualizaciones"],
   ["/gestion/usuarios", Usuarios, "admin"],
 ];

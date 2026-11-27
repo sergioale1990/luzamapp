@@ -59,6 +59,16 @@ WHERE v.vtvpofic=? AND v.vtvpesta='91001'
   AND v.vtvpfdoc>=? AND v.vtvpfdoc<?
 """
 
+# Nombres de los vendedores. El codigo de vendedor de la venta (vtvpcven) es un
+# codigo de persona; epersona es el registro de personas del ERP. Se traen todas
+# las de la empresa y se filtran en Python: asi no importa si epcodigo es
+# numerico o texto en la base (comparar tipos distintos en SQL Server 2008 R2
+# puede fallar o no usar el indice).
+PERSONAS_SQL = """
+SELECT epcodigo AS person_id, epnombre AS person_name
+FROM epersona WHERE epoficin=?
+"""
+
 # Ventas de TODOS los clientes, para calcular la participación de los distribuidores.
 TOTALES_SQL = """
 SELECT YEAR(v.vtvpfdoc) AS anio, MONTH(v.vtvpfdoc) AS mes, v.vtvpcalm AS warehouse,
@@ -136,6 +146,26 @@ def historia_desde(hoy=None):
     return date(hoy.year - anios + 1, 1, 1)
 
 
+def nombres_de_vendedores(cur, codigos):
+    """Nombre de cada codigo de vendedor, buscado en el registro de personas.
+
+    Es informacion de presentacion: si la consulta falla (por ejemplo, si el
+    usuario del ERP no tiene permiso sobre epersona) se devuelve vacio y el
+    tablero muestra el codigo. Nunca debe impedir la actualizacion de datos."""
+    if not codigos:
+        return {}, None
+    try:
+        personas = {}
+        for r in _leer(cur, PERSONAS_SQL, COMPANY):
+            nombre = str(r['person_name'] or '').strip()
+            if nombre:
+                personas[_codigo(r['person_id'])] = nombre[:200]
+        return {c: personas[c] for c in codigos if c in personas}, None
+    except Exception as exc:
+        log.warning('No se pudieron leer los nombres de los vendedores: %s', exc)
+        return {}, str(exc)
+
+
 def extraer(clientes, desde, hasta_exclusivo, erp_factory=None):
     """Lee el ERP año por año (para no traer todo de una vez)."""
     if erp_factory is None:
@@ -158,7 +188,8 @@ def extraer(clientes, desde, hasta_exclusivo, erp_factory=None):
         for r in _leer(cur, TOTALES_SQL.format(almacenes=marcas), COMPANY, *ALMACENES, desde, hasta_exclusivo):
             clave = (f"{int(r['anio']):04d}-{int(r['mes']):02d}", _codigo(r['warehouse'], 5))
             totales[clave] = totales.get(clave, ZERO) + (_numero(r['sales']) or ZERO)
-        return acumulado, totales, omitidos
+        vendedores, aviso = nombres_de_vendedores(cur, sorted({k[4] for k in acumulado}))
+        return acumulado, totales, omitidos, vendedores, aviso
     finally:
         conn.close()   # sin commit: solo lectura
 
@@ -191,9 +222,10 @@ def reconstruir(usuario='automático', erp_factory=None, hoy=None):
         conn.commit()
         try:
             clientes = [d['codigo'] for d in cartera.listar_distribuidores(conn)]
-            acumulado, totales, omitidos = extraer(clientes, desde, hasta, erp_factory)
+            acumulado, totales, omitidos, vendedores, aviso = extraer(clientes, desde, hasta, erp_factory)
             almacen.ejecutar(conn, 'DELETE FROM dist_ventas_mes')
             almacen.ejecutar(conn, 'DELETE FROM dist_totales_mes')
+            almacen.ejecutar(conn, 'DELETE FROM dist_vendedores')
             cur = conn.cursor()
             if acumulado:
                 cur.executemany('INSERT INTO dist_ventas_mes (mes, codigo_cliente, almacen, linea_id, linea_nombre, '
@@ -201,12 +233,17 @@ def reconstruir(usuario='automático', erp_factory=None, hoy=None):
                                 [(k[0], k[1], k[2], k[3], g['linea_nombre'][:150], k[4], round(g['ventas'], 2),
                                   round(g['margen'], 2), round(g['ventas_sin_costo'], 2), g['renglones'])
                                  for k, g in acumulado.items()])
+            if vendedores:
+                cur.executemany('INSERT INTO dist_vendedores (codigo, nombre) VALUES (?,?)',
+                                sorted(vendedores.items()))
             if totales:
                 cur.executemany('INSERT INTO dist_totales_mes (mes, almacen, ventas) VALUES (?,?,?)',
                                 [(k[0], k[1], round(v, 2)) for k, v in totales.items()])
             mensaje = f'{len(clientes)} distribuidores, {len(acumulado)} filas de resumen.'
             if omitidos:
                 mensaje += f' {omitidos} renglones sin importe fueron omitidos.'
+            if aviso:
+                mensaje += f' No se pudieron leer los nombres de los vendedores ({aviso[:150]}).'
             almacen.ejecutar(conn, 'UPDATE dist_cargas SET fin = ?, estado = ?, filas = ?, mensaje = ? WHERE id = ?',
                              ahora_bolivia().isoformat(timespec='seconds'), 'OK', len(acumulado), mensaje, carga_id)
             conn.commit()   # resumen nuevo y registro de carga, todo o nada
@@ -288,3 +325,9 @@ def leer_resumen(conn):
 def leer_totales(conn):
     return {(str(f[0]).strip(), str(f[1]).strip()): almacen.decimal(f[2])
             for f in almacen.consultar(conn, 'SELECT mes, almacen, ventas FROM dist_totales_mes')}
+
+
+def leer_vendedores(conn):
+    """{codigo de vendedor: nombre}, copiado del registro de personas del ERP."""
+    return {str(f[0]).strip(): str(f[1]).strip()
+            for f in almacen.consultar(conn, 'SELECT codigo, nombre FROM dist_vendedores')}
