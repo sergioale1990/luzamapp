@@ -29,6 +29,9 @@ $SQLCMD -S "$CATALOGO_DB_HOST" -U sa -P "$MSSQL_SA_PASSWORD" -C -i /docker-entry
 echo "Aplicando migraciones (cartera y resumen de distribuidores)..."
 $SQLCMD -S "$CATALOGO_DB_HOST" -U sa -P "$MSSQL_SA_PASSWORD" -C -i /docker-entrypoint-initdb.d/007_distribuidores.sql
 
+echo "Aplicando migraciones (nombres de vendedores)..."
+$SQLCMD -S "$CATALOGO_DB_HOST" -U sa -P "$MSSQL_SA_PASSWORD" -C -i /docker-entrypoint-initdb.d/008_vendedores.sql
+
 echo "Creando usuario de aplicacion catalogo_app (si no existe)..."
 $SQLCMD -S "$CATALOGO_DB_HOST" -U sa -P "$MSSQL_SA_PASSWORD" -C -v CatalogoAppPassword="$CATALOGO_DB_PASSWORD" \
   -i /docker-entrypoint-initdb.d/002_crear_usuario_app.sql
