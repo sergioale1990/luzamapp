@@ -124,6 +124,7 @@ services:
       ANALITICA_ROLES_GESTION: "ADMIN"
       ANALITICA_ROLES_ACTUALIZACIONES: "ADMIN"
       ANALITICA_ROLES_CARTERA: "ADMIN"
+      ANALITICA_ROLES_TALLER: "ADMIN,VENTAS"
       # Base propia del proyecto: cartera de distribuidores y resumen del tablero.
       CATALOGO_DB_HOST: sqlserver-proyecto
       CATALOGO_DB_PORT: "1433"

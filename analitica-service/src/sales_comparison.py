@@ -79,18 +79,31 @@ def growth(current, previous):
 
 
 def summarize(rows):
+    """Agrupa los renglones por línea y calcula ventas y margen.
+
+    Un renglón cuyo costo no se puede determinar NO detiene el reporte: su venta
+    se cuenta y su margen no, igual que en el tablero de distribuidores y en el
+    reporte de taller. El importe queda aparte en `sales_without_cost` y el
+    motivo en `issues`, para que se vea qué parte del margen falta. Lo único que
+    sí detiene el reporte es un renglón sin importe de venta: sin él no hay nada
+    que sumar y no se sustituye por cero.
+    """
     lines, details, issues = {}, [], []
     unit_costs = {}
     for row in rows:
         r = dict(row)
         label = f"Venta {r['document_type']}/{r['document_id']}, producto {r['product_id']}"
+        sale, vat = number(r['net_sale']), number(r['vat'])
         try:
-            if int(r['matches']) < 1:
+            qty = number(r['quantity'])
+        except (ValueError, InvalidOperation, TypeError):
+            qty = None
+        unit = None
+        try:
+            if int(r['matches'] or 0) < 1:
                 raise ValueError('Sin movimientos de costo coincidentes. Revisar el kardex.')
-            if r['line_id'] is None or not r['line_name']:
-                raise ValueError('Producto o línea sin catálogo.')
-            qty, kqty = number(r['quantity']), number(r['kardex_quantity'])
-            if qty <= 0 or kqty == 0:
+            kqty = number(r['kardex_quantity'])
+            if qty is None or qty <= 0 or kqty == 0:
                 raise ValueError('Cantidad vendida no positiva o cantidad de kardex cero; requiere revisión.')
             cost_key = (r['document_type'], r['document_id'], r['warehouse'], r['product_id'])
             if cost_key not in unit_costs:
@@ -98,30 +111,37 @@ def summarize(rows):
                 # La división produce un costo unitario ponderado, sin multiplicar
                 # los renglones de venta por los movimientos coincidentes.
                 unit_costs[cost_key] = number(r['kardex_cost']) / kqty
-            unit = unit_costs[cost_key]
-            if unit < 0:
+            if unit_costs[cost_key] < 0:
                 raise ValueError('Costo unitario negativo; revisar signos en kardex.')
-            sale, vat = number(r['net_sale']), number(r['vat'])
-            cost = unit * qty
-            margin = sale - vat - cost
-            original_line = str(r['line_id']).strip()
-            key = '45' if original_line in ('45', '441') else original_line
-            name = 'STIHL' if key == '45' else str(r['line_name']).strip()
-            line = lines.setdefault(key, dict(id=key, name=name, sales=ZERO, margin=ZERO))
-            line['sales'] += sale
-            line['margin'] += margin
-            r.update(unit_cost=unit, total_cost=cost, margin=margin,
-                     sale_unit_price=sale / qty,
-                     grouped_line_id=key, grouped_line_name=name)
-            details.append(r)
+            unit = unit_costs[cost_key]
         except (ValueError, InvalidOperation, TypeError) as exc:
             issues.append(f'{label}: {exc}')
-    if issues:
-        raise ValueError('No se genera un reporte parcial. Corrige o define las reglas para estas incidencias:\n'
-                         + '\n'.join(issues[:15]) + (f'\nY {len(issues)-15} más.' if len(issues)>15 else ''))
-    return dict(lines=lines, details=details, count=len(details),
+
+        original_line = str(r['line_id']).strip() if r['line_id'] is not None else ''
+        key = '45' if original_line in ('45', '441') else (original_line or 'SIN_LINEA')
+        if key == '45':
+            name = 'STIHL'
+        elif key == 'SIN_LINEA':
+            name = 'Sin catálogo'   # el producto no tiene línea asignada en el ERP
+        else:
+            name = str(r['line_name']).strip() if r['line_name'] else f'Sin catálogo ({key})'
+        line = lines.setdefault(key, dict(id=key, name=name, sales=ZERO, margin=ZERO, sales_without_cost=ZERO))
+        line['sales'] += sale
+        if unit is None:
+            line['sales_without_cost'] += sale
+            cost = margin = None
+        else:
+            cost = unit * qty
+            margin = sale - vat - cost
+            line['margin'] += margin
+        r.update(unit_cost=unit, total_cost=cost, margin=margin,
+                 sale_unit_price=(sale / qty) if qty else None,
+                 grouped_line_id=key, grouped_line_name=name)
+        details.append(r)
+    return dict(lines=lines, details=details, count=len(details), issues=issues,
                 sales=sum((v['sales'] for v in lines.values()), ZERO),
-                margin=sum((v['margin'] for v in lines.values()), ZERO))
+                margin=sum((v['margin'] for v in lines.values()), ZERO),
+                sales_without_cost=sum((v['sales_without_cost'] for v in lines.values()), ZERO))
 
 
 def top_lines(result):
@@ -235,8 +255,25 @@ def export_comparison(data, origins, output_path):
         ['Lectura','SELECT únicamente. No se garantiza instantánea única entre consultas; evitar cambios concurrentes.'],
         ['Histórico','Se usa el catálogo actual de productos y líneas y el estado actual de la venta.'],
         ['Porcentajes origen','Muestreo: únicamente margen de los diez primeros de cada gestión.'],
+        ['Ventas sin costo','Un renglón sin costo utilizable en el kardex no detiene el reporte: su venta se '
+                            'cuenta y su margen no. El importe aparece abajo por gestión y el detalle de cada caso '
+                            'en la hoja Observaciones. Mientras existan, el margen está subestimado.'],
     ]: params.append(row)
-    for p in periods: params.append([str(p['year']),f"{p['start']} a {p['end']} | TC {p['rate']} Bs/USD | {p['count']} renglones"])
+    for p in periods:
+        sin_costo = p.get('sales_without_cost', ZERO)
+        aviso = (f" | SIN COSTO: Bs {sin_costo:,.2f} de {p['sales']:,.2f} "
+                 f"({sin_costo / p['sales']:.1%} de la venta)") if sin_costo else ''
+        params.append([str(p['year']),
+                       f"{p['start']} a {p['end']} | TC {p['rate']} Bs/USD | {p['count']} renglones{aviso}"])
+    incidencias = [(p['year'], i) for p in periods for i in p.get('issues', [])]
+    if incidencias:
+        hoja = wb.create_sheet('Observaciones')
+        hoja.append(['Gestión', 'Incidencia'])
+        for anio, texto in incidencias:
+            hoja.append([anio, texto])
+        hoja.column_dimensions['A'].width = 12
+        hoja.column_dimensions['B'].width = 120
+        hoja.freeze_panes = 'A2'
     for sheet in wb:
         if sheet in (sh, lines_sh):
             continue

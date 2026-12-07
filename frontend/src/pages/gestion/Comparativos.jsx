@@ -102,6 +102,25 @@ export default function Comparativos() {
           <div className="panel">
             <h2>Totales por gestión</h2>
             {resultado.sin_ventas.length > 0 && <p className="alerta">Sin ventas válidas en: {resultado.sin_ventas.join(", ")}</p>}
+            {resultado.periods.some((p) => p.sales_without_cost > 0) && (
+              <div className="alerta">
+                Hay ventas sin costo en el kardex. Se cuentan como venta pero no en el margen, así que el margen
+                de esas gestiones está subestimado:
+                {resultado.periods.filter((p) => p.sales_without_cost > 0).map((p) => (
+                  <div key={p.year}>
+                    {p.year}: Bs {dinero(p.sales_without_cost)} de Bs {dinero(p.sales)}{" "}
+                    ({porcentaje(p.sales_without_cost / p.sales, 1)} de la venta) ·{" "}
+                    {p.issues.length} {p.issues.length === 1 ? "renglón" : "renglones"}
+                  </div>
+                ))}
+                <details>
+                  <summary>Ver cuáles</summary>
+                  {resultado.periods.flatMap((p) => p.issues.slice(0, 15).map((i) => (
+                    <div key={`${p.year}-${i}`} className="nota">{p.year} · {i}</div>
+                  )))}
+                </details>
+              </div>
+            )}
             <table className="tabla-productos">
               <thead>
                 <tr><th>Gestión</th><th>Período</th><th className="num">Ventas Bs</th><th className="num">Margen Bs</th>

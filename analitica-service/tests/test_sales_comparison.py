@@ -42,11 +42,40 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(result['sales'],D('100.00'))
         self.assertEqual(result['details'][0]['sale_unit_price'],D('100')/D('3'))
 
-    def test_missing_and_zero_cost_quantity_stop_report(self):
-        for changes in [{'matches':0},{'kardex_quantity':D('0')},
-                        {'kardex_cost':None},{'line_id':None},{'quantity':D('-1')}]:
+    def test_sin_costo_cuenta_la_venta_y_no_el_margen(self):
+        """Regla igual al tablero de distribuidores: la venta se cuenta, el margen no."""
+        for changes in [{'matches':0},{'kardex_quantity':D('0')},{'kardex_cost':None},{'quantity':D('-1')},
+                        {'kardex_cost':D('2557.80')}]:   # costo positivo = signo invertido
             r=row();r.update(changes)
-            with self.subTest(changes=changes),self.assertRaises(ValueError):summarize([r])
+            with self.subTest(changes=changes):
+                result=summarize([r])
+                self.assertEqual(result['sales'],D('7800'))
+                self.assertEqual(result['margin'],D('0'))
+                self.assertEqual(result['sales_without_cost'],D('7800'))
+                self.assertEqual(len(result['issues']),1)
+                self.assertIn('58297',result['issues'][0])
+                self.assertIsNone(result['details'][0]['total_cost'])
+
+    def test_venta_sin_importe_si_detiene_el_reporte(self):
+        for campo in ('net_sale','vat'):
+            r=row();r[campo]=None
+            with self.subTest(campo=campo),self.assertRaises(ValueError):summarize([r])
+
+    def test_producto_sin_linea_se_agrupa_aparte(self):
+        result=summarize([row(line=None),row()])
+        self.assertEqual(sorted(result['lines']),['45','SIN_LINEA'])
+        self.assertEqual(result['lines']['SIN_LINEA']['name'],'Sin catálogo')
+        self.assertEqual(result['sales'],D('15600'))
+        sin_nombre=dict(row(line='520'),line_name='')
+        self.assertEqual(summarize([sin_nombre])['lines']['520']['name'],'Sin catálogo (520)')
+
+    def test_una_venta_sin_costo_no_contamina_a_las_demas(self):
+        bueno=row(product=1,sale='1000',vat='130',cost='-600')
+        malo=row(product=2,sale='500',vat='65');malo['matches']=0
+        result=summarize([bueno,malo])
+        self.assertEqual((result['sales'],result['margin'],result['sales_without_cost']),
+                         (D('1500'),D('270'),D('500')))
+        self.assertEqual(result['lines']['45']['sales_without_cost'],D('500'))
 
     def test_repeated_product_uses_one_aggregated_unit_cost(self):
         # Dos movimientos: 2 unidades a 10 y 4 a 13 => 72/6 = 12.
@@ -130,6 +159,27 @@ class ComparisonTests(unittest.TestCase):
             before=path.read_bytes()
             with self.assertRaises(ValueError):export_comparison(data,{},path)
             self.assertEqual(path.read_bytes(),before)
+
+    def test_excel_deja_constancia_de_las_ventas_sin_costo(self):
+        sin_costo=row(product=11241,sale='760',vat='98.8',line='520');sin_costo['matches']=0
+        actual=summarize([row(line='520',sale='1000',vat='130',cost='-600'),sin_costo])
+        data=dict(warehouse='05494',periods=[
+            dict(summarize([row(line='520',sale='500',vat='65',cost='-300')]),
+                 year=2025,start='2025-12-01',end='2025-12-06',rate=D('7.2')),
+            dict(actual,year=2026,start='2026-12-01',end='2026-12-06',rate=D('9.3'))])
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'r.xlsx'
+            export_comparison(data,{'520':'Importada'},path)
+            wb=load_workbook(path)
+            self.assertIn('Observaciones',wb.sheetnames)
+            hoja=wb['Observaciones']
+            self.assertEqual(hoja.max_row,2)
+            self.assertEqual(hoja['A2'].value,2026)
+            self.assertIn('Sin movimientos de costo',hoja['B2'].value)
+            parametros=[c.value for fila in wb['Parámetros'].iter_rows() for c in fila]
+            self.assertTrue(any('SIN COSTO: Bs 760.00' in str(v) for v in parametros))
+            # La venta se cuenta igual en el total de la gestión.
+            self.assertEqual(wb['Comparativo total']['D6'].value,1760.0)
 
     def test_total_layout_three_years_and_formulas(self):
         from openpyxl import Workbook

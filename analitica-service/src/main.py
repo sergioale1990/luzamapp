@@ -251,7 +251,8 @@ def comparativos_consultar(cuerpo: Comparativo, u=Depends(seguridad.comparativos
         warehouse=datos['warehouse'],
         periods=[dict(year=p['year'], start=p['start'], end=p['end'], rate=p['rate'], sales=p['sales'],
                       margin=p['margin'], count=p['count'], sales_usd=p['sales'] / p['rate'],
-                      margin_usd=p['margin'] / p['rate']) for p in periodos],
+                      margin_usd=p['margin'] / p['rate'], sales_without_cost=p['sales_without_cost'],
+                      issues=p['issues']) for p in periodos],
         rankings=rankings,
         lineas=[dict(id=k, name=v, origin=origenes.get(k, 'Sin clasificar'))
                 for k, v in sorted(lineas.items(), key=lambda par: par[1])],
