@@ -5,7 +5,8 @@ from decimal import Decimal as D
 from pathlib import Path
 from openpyxl import load_workbook
 from sales_comparison import (summarize, growth, top_lines, validate_periods,
-                              fetch_comparison, export_comparison, SALES_SQL)
+                              fetch_comparison, export_comparison, SALES_SQL,
+                              DEVOLUCIONES_SQL)
 
 
 def row(product=12280, quantity='1', sale='7800', vat='1014', kqty='-1', cost='-2557.80', line='45'):
@@ -13,6 +14,15 @@ def row(product=12280, quantity='1', sale='7800', vat='1014', kqty='-1', cost='-
         sale_date=datetime(2026,10,21),product_id=product,quantity=D(quantity),
         net_sale=D(sale),vat=D(vat),line_id=line,line_name='Prueba',matches=1,
         kardex_quantity=D(kqty),kardex_cost=D(cost))
+
+
+def devolucion(product=12280, quantity='1', sale='7800', vat='1014', cost='2557.80', line='45'):
+    """Nota de crédito tal como la devuelve DEVOLUCIONES_SQL: el costo es propio
+    de la nota (vtdetdev) y viene en positivo, no del kardex."""
+    return dict(document_type='10101',document_id=1944,warehouse='05494',
+        sale_date=datetime(2026,11,28),origin_type='09007',origin_id=58297,
+        product_id=product,quantity=D(quantity),net_sale=D(sale),vat=D(vat),
+        cost=D(cost),line_id=line,line_name='Prueba')
 
 
 class ComparisonTests(unittest.TestCase):
@@ -121,18 +131,62 @@ class ComparisonTests(unittest.TestCase):
             def cursor(self):return self
             def execute(self,sql,*args):
                 self.calls.append((sql,args))
-                self.description=[(k,) for k in row()]
-            def fetchall(self):return [tuple(row().values())]
+                self.ultima=devolucion() if 'vtdevpro' in sql else row()
+                self.description=[(k,) for k in self.ultima]
+            def fetchall(self):return [tuple(self.ultima.values())]
             def close(self):self.closed=True
         c=Connection()
         periods=[dict(year=y,start=f'{y}-01-01',end=f'{y}-10-21',rate='7.2') for y in (2025,2026)]
         data=fetch_comparison(periods,'05494',lambda:c)
         self.assertTrue(c.closed)
-        self.assertEqual(len(c.calls),2)
-        self.assertEqual(c.calls[1][1][-1].isoformat(),'2026-10-22')
+        self.assertEqual(len(c.calls),4)   # ventas y devoluciones por gestión
+        self.assertEqual(c.calls[1][1][-1].isoformat(),'2025-10-22')
         self.assertTrue(all(sql.lstrip().startswith('SELECT') for sql,_ in c.calls))
         self.assertIn("ivkpctra='05605'",SALES_SQL)
-        self.assertEqual(data['periods'][1]['margin'],D('4228.20'))
+        self.assertIn("n.vtdvtdoc='10101'",DEVOLUCIONES_SQL)
+        # La misma venta devuelta por completo deja la gestión en cero.
+        self.assertEqual(data['periods'][1]['sales'],D('0'))
+        self.assertEqual(data['periods'][1]['margin'],D('0'))
+        self.assertEqual(data['periods'][1]['returns'],D('7800'))
+
+    def test_devolucion_resta_venta_y_margen_de_su_linea(self):
+        parcial=summarize([row()],[devolucion(sale='3900',vat='507',cost='1278.90')])
+        self.assertEqual(parcial['sales'],D('3900'))
+        self.assertEqual(parcial['margin'],D('2114.10'))
+        self.assertEqual(parcial['returns'],D('3900'))
+        self.assertEqual(parcial['lines']['45']['sales'],D('3900'))
+        self.assertEqual(parcial['lines']['45']['margin'],D('2114.10'))
+
+    def test_devolucion_sin_costo_resta_la_venta_y_no_el_margen(self):
+        for costo in (None,'-10'):
+            with self.subTest(costo=costo):
+                mala=devolucion(sale='1000',vat='130')
+                mala['cost']=None if costo is None else D(costo)
+                result=summarize([row()],[mala])
+                self.assertEqual(result['sales'],D('6800'))
+                self.assertEqual(result['margin'],D('4228.20'))   # el margen queda intacto
+                self.assertEqual(result['sales_without_cost'],D('1000'))
+                self.assertEqual(len(result['issues']),1)
+                self.assertIn('Devolución 10101/1944',result['issues'][0])
+
+    def test_devolucion_sin_importe_si_detiene_el_reporte(self):
+        sin_importe=devolucion()
+        sin_importe['net_sale']=None
+        with self.assertRaises(ValueError):summarize([row()],[sin_importe])
+
+    def test_devolucion_sin_venta_en_el_periodo_deja_la_linea_en_negativo(self):
+        result=summarize([],[devolucion()])
+        self.assertEqual(result['sales'],D('-7800'))
+        self.assertEqual(result['margin'],D('-4228.20'))
+        self.assertEqual(result['lines']['45']['name'],'STIHL')
+        self.assertEqual(result['details'][0]['movement'],'Devolución')
+        self.assertEqual(result['details'][0]['net_sale'],D('-7800'))
+        self.assertEqual(result['details'][0]['margin'],D('-4228.20'))
+
+    def test_devolucion_agrupa_441_en_stihl_igual_que_la_venta(self):
+        result=summarize([row(line='45')],[devolucion(line='441')])
+        self.assertEqual(list(result['lines']),['45'])
+        self.assertEqual(result['sales'],D('0'))
 
     def test_excel_ranking_full_prior_base_and_preserve_file_on_error(self):
         previous=summarize([row(line=str(i),sale=str(9000+i)) for i in range(1,12)]+[row(line='99',sale='4000')])

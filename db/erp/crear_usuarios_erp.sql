@@ -56,6 +56,24 @@ GRANT SELECT ON dbo.ccmaecli TO luzam_reportes;
 GRANT SELECT ON dbo.ccpercli TO luzam_reportes;
 GRANT SELECT ON dbo.epersona TO luzam_reportes;
 GO
+
+-- Devoluciones (notas de credito): los reportes de ventas son netos de devoluciones.
+GRANT SELECT ON dbo.vtdevpro TO luzam_reportes;
+GRANT SELECT ON dbo.vtdetdev TO luzam_reportes;
+GO
+
+-- Reporte del taller (modulo vs*) y catalogo general de codigos.
+GRANT SELECT ON dbo.vsevtase TO luzam_reportes;
+GRANT SELECT ON dbo.vsdvtase TO luzam_reportes;
+GRANT SELECT ON dbo.vsclaser TO luzam_reportes;
+GRANT SELECT ON dbo.vsproduc TO luzam_reportes;
+GRANT SELECT ON dbo.vsdserea TO luzam_reportes;
+GRANT SELECT ON dbo.vspsvcio TO luzam_reportes;
+GRANT SELECT ON dbo.vsrotvse TO luzam_reportes;
+GRANT SELECT ON dbo.vsordtra TO luzam_reportes;
+GRANT SELECT ON dbo.vsobjeto TO luzam_reportes;
+GRANT SELECT ON dbo.cobparam TO luzam_reportes;
+GO
 -- Actualizaciones masivas: lectura de 3 tablas y UPDATE solo de estas columnas
 GRANT SELECT ON dbo.vtdlipre TO luzam_actualiza;
 GRANT SELECT ON dbo.ivproduc TO luzam_actualiza;
@@ -90,6 +108,24 @@ GRANT SELECT ON dbo.vtdlipre TO luzam_reportes;
 GRANT SELECT ON dbo.ccmaecli TO luzam_reportes;
 GRANT SELECT ON dbo.ccpercli TO luzam_reportes;
 GRANT SELECT ON dbo.epersona TO luzam_reportes;
+GO
+
+-- Devoluciones (notas de credito): los reportes de ventas son netos de devoluciones.
+GRANT SELECT ON dbo.vtdevpro TO luzam_reportes;
+GRANT SELECT ON dbo.vtdetdev TO luzam_reportes;
+GO
+
+-- Reporte del taller (modulo vs*) y catalogo general de codigos.
+GRANT SELECT ON dbo.vsevtase TO luzam_reportes;
+GRANT SELECT ON dbo.vsdvtase TO luzam_reportes;
+GRANT SELECT ON dbo.vsclaser TO luzam_reportes;
+GRANT SELECT ON dbo.vsproduc TO luzam_reportes;
+GRANT SELECT ON dbo.vsdserea TO luzam_reportes;
+GRANT SELECT ON dbo.vspsvcio TO luzam_reportes;
+GRANT SELECT ON dbo.vsrotvse TO luzam_reportes;
+GRANT SELECT ON dbo.vsordtra TO luzam_reportes;
+GRANT SELECT ON dbo.vsobjeto TO luzam_reportes;
+GRANT SELECT ON dbo.cobparam TO luzam_reportes;
 GO
 GRANT SELECT ON dbo.vtdlipre TO luzam_actualiza;
 GRANT SELECT ON dbo.ivproduc TO luzam_actualiza;

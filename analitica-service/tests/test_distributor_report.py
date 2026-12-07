@@ -4,7 +4,8 @@ from decimal import Decimal as D
 from pathlib import Path
 import tempfile
 from openpyxl import load_workbook
-from distributor_report import prepare_report,directory_rows,fetch_report,export_report,DIRECTORY_SQL,SALES_SQL
+from distributor_report import (prepare_report,directory_rows,fetch_report,export_report,
+                                DIRECTORY_SQL,SALES_SQL,RETURNS_SQL)
 
 
 def sale(client,line,amount):
@@ -64,24 +65,44 @@ class DistributorTests(unittest.TestCase):
     def test_read_only_queries_and_inclusive_date(self):
         customers=[dict(customer_id=1,customer_name='Tacaraya',customer_status='91001')]
         sales=[sale(1,'70','80'),sale(99,'70','70')]
+        devoluciones=[sale(1,'70','30')]
         class Connection:
             def __init__(self):self.calls=[];self.closed=False
             def cursor(self):return self
             def execute(self,sql,*params):
                 self.calls.append((sql,params))
-                self.rows=customers if 'FROM ccmaecli' in sql else sales
+                if 'FROM ccmaecli' in sql:self.rows=customers
+                elif 'vtdevpro' in sql:self.rows=devoluciones
+                else:self.rows=sales
                 self.description=[(k,) for k in self.rows[0]]
             def fetchall(self):return [tuple(r.values()) for r in self.rows]
             def close(self):self.closed=True
         c=Connection()
         result=fetch_report('2026-08-01','2026-08-31','TODOS',connection_factory=lambda:c)
         self.assertTrue(c.closed)
-        self.assertEqual(result['total'],D('150'))
+        self.assertEqual(result['total'],D('120'))          # 150 menos 30 devueltos
+        self.assertEqual(result['distributor_sales'],D('50'))   # 80 menos 30
+        self.assertIn("n.vtdvtdoc='10101'",RETURNS_SQL)
         self.assertEqual(c.calls[-1][1][-1].isoformat(),'2026-09-01')
         self.assertTrue(all(q.lstrip().startswith('SELECT') for q,_ in c.calls))
         self.assertEqual(c.calls[-1][1][1:4],('05405','05406','05494'))
         with self.assertRaises(ValueError):fetch_report('2026-09-01','2026-08-01',connection_factory=lambda:c)
         with self.assertRaises(ValueError):fetch_report('2026-08-01','2026-08-31','05403',connection_factory=lambda:c)
+
+    def test_devoluciones_restan_del_cliente_y_de_la_linea(self):
+        result=prepare_report([sale(1,'70','50000'),sale(2,'70','30000'),sale(99,'70','70000')],
+                              self.customers(),None,[sale(1,'70','10000')])
+        self.assertEqual(result['total'],D('140000'))
+        self.assertEqual(result['distributor_sales'],D('70000'))
+        self.assertEqual(next(r for r in result['ranking'] if r['name']=='Tacaraya')['sales'],D('40000'))
+        self.assertEqual(result['lines'][0]['total'],D('140000'))
+        self.assertEqual(result['share'],D('70000')/D('140000'))
+
+    def test_sin_total_positivo_la_participacion_es_na(self):
+        result=prepare_report([sale(1,'70','5000')],self.customers(),None,[sale(1,'70','5000')])
+        self.assertEqual(result['total'],D('0'))
+        self.assertIsNone(result['share'])
+        self.assertIsNone(result['lines'][0]['share'])
 
     def test_excel_complete_roster_and_formula_like_name_as_text(self):
         customers=self.customers();customers['3']['name']='=1+1'

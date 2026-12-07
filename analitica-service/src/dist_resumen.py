@@ -11,6 +11,10 @@ Criterios (los mismos de Comparativos y del reporte de Distribuidores):
   - Margen = venta − IVA − (costo kardex / cantidad kardex × cantidad vendida),
     con el kardex del mismo documento, producto y almacén (transacción 05605).
   - STIHL agrupa las líneas 45 y 441.
+  - Netas de devoluciones: las notas de crédito (vtdevpro/vtdetdev, tipo 10101)
+    restan de la venta y del margen del distribuidor, en el mes de la nota. El
+    cliente, el asesor y el almacén salen de la venta de origen; el costo
+    devuelto sale de la propia nota, no del kardex.
 
 Diferencia con Comparativos: allí un renglón sin costo en el kardex detiene el
 reporte. Aquí no puede detenerse el tablero por un renglón, así que esa venta
@@ -59,6 +63,30 @@ WHERE v.vtvpofic=? AND v.vtvpesta='91001'
   AND v.vtvpfdoc>=? AND v.vtvpfdoc<?
 """
 
+# Devoluciones de los distribuidores. El cliente y el asesor son los de la venta
+# de origen (la nota de credito no los guarda), y se exige que esa venta siga
+# vigente y sea de los mismos puntos de venta y almacenes que cuenta el tablero,
+# para restar exactamente de lo que se sumo. El filtro de fecha es el de la nota.
+DEVOLUCIONES_SQL = """
+SELECT v.vtvpccli AS customer_id, v.vtvpcven AS seller,
+       n.vtdvtdoc AS document_type, n.vtdvndoc AS document_id,
+       v.vtvpcalm AS warehouse, n.vtdvfdoc AS return_date,
+       x.vtpdnpro AS product_id, x.vtpdcant AS quantity,
+       x.vtpdvdmn AS net_sale, x.vtpdivmn AS vat, x.vtpdctmn AS cost,
+       p.ivprline AS line_id, l.ivlidesc AS line_name
+FROM vtdevpro n
+JOIN vtdetdev x ON x.vtpdofic=n.vtdvofic
+ AND x.vtpdtdoc=n.vtdvtdoc AND x.vtpdndoc=n.vtdvndoc
+JOIN vtvtapro v ON v.vtvpofic=n.vtdvofic
+ AND v.vtvptdoc=n.vtdvtdve AND v.vtvpndoc=n.vtdvndve
+LEFT JOIN ivproduc p ON p.ivprofic=x.vtpdofic AND p.ivprnpro=x.vtpdnpro
+LEFT JOIN ivlinpro l ON l.ivliofic=p.ivprofic AND l.ivlicodi=p.ivprline
+WHERE n.vtdvofic=? AND n.vtdvesta='91001' AND n.vtdvtdoc='10101'
+  AND v.vtvpesta='91001' AND v.vtvptdoc IN ('09003','09004','09007')
+  AND v.vtvpcalm IN ({almacenes}) AND v.vtvpccli IN ({clientes})
+  AND n.vtdvfdoc>=? AND n.vtdvfdoc<?
+"""
+
 # Nombres de los vendedores. El codigo de vendedor de la venta (vtvpcven) es un
 # codigo de persona; epersona es el registro de personas del ERP. Se traen todas
 # las de la empresa y se filtran en Python: asi no importa si epcodigo es
@@ -80,6 +108,22 @@ WHERE v.vtvpofic=? AND v.vtvpesta='91001'
   AND v.vtvptdoc IN ('09003','09004','09007')
   AND v.vtvpcalm IN ({almacenes}) AND v.vtvpfdoc>=? AND v.vtvpfdoc<?
 GROUP BY YEAR(v.vtvpfdoc), MONTH(v.vtvpfdoc), v.vtvpcalm
+"""
+
+# Devoluciones de TODOS los clientes, para que el denominador de la
+# participacion sea neto igual que el numerador.
+TOTALES_DEV_SQL = """
+SELECT YEAR(n.vtdvfdoc) AS anio, MONTH(n.vtdvfdoc) AS mes, v.vtvpcalm AS warehouse,
+       SUM(x.vtpdvdmn) AS sales
+FROM vtdevpro n
+JOIN vtdetdev x ON x.vtpdofic=n.vtdvofic
+ AND x.vtpdtdoc=n.vtdvtdoc AND x.vtpdndoc=n.vtdvndoc
+JOIN vtvtapro v ON v.vtvpofic=n.vtdvofic
+ AND v.vtvptdoc=n.vtdvtdve AND v.vtvpndoc=n.vtdvndve
+WHERE n.vtdvofic=? AND n.vtdvesta='91001' AND n.vtdvtdoc='10101'
+  AND v.vtvpesta='91001' AND v.vtvptdoc IN ('09003','09004','09007')
+  AND v.vtvpcalm IN ({almacenes}) AND n.vtdvfdoc>=? AND n.vtdvfdoc<?
+GROUP BY YEAR(n.vtdvfdoc), MONTH(n.vtdvfdoc), v.vtvpcalm
 """
 
 
@@ -104,6 +148,17 @@ def _codigo(valor, relleno=0):
     return texto.zfill(relleno) if relleno and texto else texto
 
 
+def _grupo(acumulado, r, fecha):
+    """Grupo (mes, cliente, almacén, línea, vendedor) al que pertenece el renglón."""
+    original = _codigo(r['line_id']) or 'SIN_LINEA'
+    linea = '45' if original in ('45', '441') else original
+    nombre = 'STIHL' if linea == '45' else (str(r.get('line_name') or '').strip() or f'Sin catálogo ({linea})')
+    clave = (_mes(fecha), _codigo(r['customer_id']), _codigo(r['warehouse'], 5), linea,
+             _codigo(r.get('seller')) or 'SIN_VENDEDOR')
+    return acumulado.setdefault(clave, dict(linea_nombre=nombre, ventas=ZERO, margen=ZERO,
+                                            ventas_sin_costo=ZERO, renglones=0))
+
+
 def resumir(filas, acumulado=None):
     """Agrupa renglones de venta por (mes, cliente, almacén, línea, vendedor)."""
     acumulado = acumulado if acumulado is not None else {}
@@ -113,13 +168,7 @@ def resumir(filas, acumulado=None):
         if venta is None:
             omitidos += 1   # renglón sin importe: no hay nada que sumar
             continue
-        original = _codigo(r['line_id']) or 'SIN_LINEA'
-        linea = '45' if original in ('45', '441') else original
-        nombre = 'STIHL' if linea == '45' else (str(r.get('line_name') or '').strip() or f'Sin catálogo ({linea})')
-        clave = (_mes(r['sale_date']), _codigo(r['customer_id']), _codigo(r['warehouse'], 5), linea,
-                 _codigo(r.get('seller')) or 'SIN_VENDEDOR')
-        grupo = acumulado.setdefault(clave, dict(linea_nombre=nombre, ventas=ZERO, margen=ZERO,
-                                                 ventas_sin_costo=ZERO, renglones=0))
+        grupo = _grupo(acumulado, r, r['sale_date'])
         grupo['ventas'] += venta
         grupo['renglones'] += 1
         cantidad, iva = _numero(r['quantity']), _numero(r['vat'])
@@ -128,6 +177,34 @@ def resumir(filas, acumulado=None):
                      and cantidad > 0 and kcant != 0 and kcosto / kcant >= 0)
         if con_costo:
             grupo['margen'] += venta - iva - (kcosto / kcant) * cantidad
+        else:
+            grupo['ventas_sin_costo'] += venta
+    return acumulado, omitidos
+
+
+def resumir_devoluciones(filas, acumulado=None):
+    """Resta las notas de crédito del mismo grupo que su venta de origen.
+
+    Resta en el mes de la nota, no en el de la venta que anula: es el criterio
+    contable, de modo que una venta de diciembre devuelta en enero resta en
+    enero. El costo devuelto viene en la propia nota, así que el margen
+    devuelto es exacto. Si faltara el costo se resta la venta y no el margen,
+    la misma regla que para una venta sin costo. Un grupo puede quedar en
+    negativo si en el mes se devolvió más de lo que se vendió.
+    """
+    acumulado = acumulado if acumulado is not None else {}
+    omitidos = 0
+    for r in filas:
+        venta = _numero(r['net_sale'])
+        if venta is None:
+            omitidos += 1   # nota sin importe: no hay nada que restar
+            continue
+        grupo = _grupo(acumulado, r, r['return_date'])
+        grupo['ventas'] -= venta
+        grupo['renglones'] += 1
+        iva, costo = _numero(r['vat']), _numero(r['cost'])
+        if iva is not None and costo is not None and costo >= 0:
+            grupo['margen'] -= venta - iva - costo
         else:
             grupo['ventas_sin_costo'] += venta
     return acumulado, omitidos
@@ -177,17 +254,26 @@ def extraer(clientes, desde, hasta_exclusivo, erp_factory=None):
         cur = conn.cursor()
         acumulado, omitidos = {}, 0
         if clientes:
-            sql = DETALLE_SQL.format(almacenes=marcas, clientes=','.join('?' for _ in clientes))
+            huecos = ','.join('?' for _ in clientes)
+            sql = DETALLE_SQL.format(almacenes=marcas, clientes=huecos)
+            sql_dev = DEVOLUCIONES_SQL.format(almacenes=marcas, clientes=huecos)
             inicio = desde
             while inicio < hasta_exclusivo:
                 fin = min(date(inicio.year + 1, 1, 1), hasta_exclusivo)
                 _, n = resumir(_leer(cur, sql, COMPANY, *ALMACENES, *clientes, inicio, fin), acumulado)
+                omitidos += n
+                _, n = resumir_devoluciones(
+                    _leer(cur, sql_dev, COMPANY, *ALMACENES, *clientes, inicio, fin), acumulado)
                 omitidos += n
                 inicio = fin
         totales = {}
         for r in _leer(cur, TOTALES_SQL.format(almacenes=marcas), COMPANY, *ALMACENES, desde, hasta_exclusivo):
             clave = (f"{int(r['anio']):04d}-{int(r['mes']):02d}", _codigo(r['warehouse'], 5))
             totales[clave] = totales.get(clave, ZERO) + (_numero(r['sales']) or ZERO)
+        # El denominador de la participación también va neto de devoluciones.
+        for r in _leer(cur, TOTALES_DEV_SQL.format(almacenes=marcas), COMPANY, *ALMACENES, desde, hasta_exclusivo):
+            clave = (f"{int(r['anio']):04d}-{int(r['mes']):02d}", _codigo(r['warehouse'], 5))
+            totales[clave] = totales.get(clave, ZERO) - (_numero(r['sales']) or ZERO)
         vendedores, aviso = nombres_de_vendedores(cur, sorted({k[4] for k in acumulado}))
         return acumulado, totales, omitidos, vendedores, aviso
     finally:

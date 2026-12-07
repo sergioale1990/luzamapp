@@ -62,7 +62,13 @@ def razon(valor, base):
 
 
 def variacion(actual, anterior):
-    return (actual - anterior) / anterior if anterior else None
+    """Variación porcentual. Sin base positiva no hay porcentaje que informar.
+
+    Con las devoluciones netas una base puede quedar en cero o en negativo (se
+    devolvió más de lo vendido, o el margen fue negativo); dividir por ella
+    daría un porcentaje con el signo invertido, así que se informa n.a.
+    """
+    return (actual - anterior) / anterior if anterior > 0 else None
 
 
 # ---------- segmentación ----------

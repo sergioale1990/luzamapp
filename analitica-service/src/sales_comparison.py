@@ -8,6 +8,7 @@ import tempfile
 
 WAREHOUSES = {'05405': 'Sucre', '05406': 'La Paz', '05494': 'Central Depósito (Tarija)'}
 SALE_TYPES = ('09003', '09004', '09007')
+RETURN_TYPE = '10101'   # NOTA CREDITO en cobparam; es el unico tipo de devolucion de venta
 ZERO = Decimal('0')
 from config import DATA_DIR
 
@@ -40,6 +41,32 @@ WHERE v.vtvpofic=? AND v.vtvpesta='91001'
   AND v.vtvptdoc IN ('09003','09004','09007')
   AND v.vtvpcalm=? AND v.vtvpfdoc>=? AND v.vtvpfdoc<?
 ORDER BY v.vtvpfdoc,v.vtvptdoc,v.vtvpndoc,d.vtdpnpro
+"""
+
+# Devoluciones (notas de credito). A diferencia de la venta, la nota trae su
+# propio costo en vtdetdev, asi que el margen devuelto es exacto y no se
+# consulta el kardex. Se exige que la venta de origen siga vigente y sea de los
+# mismos puntos de venta y almacen que cuenta el reporte: asi la devolucion
+# resta exactamente de lo que se sumo, y las notas de taller o de puntos de
+# venta antiguos quedan fuera. La fecha que manda es la de la nota.
+DEVOLUCIONES_SQL = """
+SELECT n.vtdvtdoc AS document_type, n.vtdvndoc AS document_id,
+       v.vtvpcalm AS warehouse, n.vtdvfdoc AS sale_date,
+       n.vtdvtdve AS origin_type, n.vtdvndve AS origin_id,
+       x.vtpdnpro AS product_id, x.vtpdcant AS quantity,
+       x.vtpdvdmn AS net_sale, x.vtpdivmn AS vat, x.vtpdctmn AS cost,
+       p.ivprline AS line_id, l.ivlidesc AS line_name
+FROM vtdevpro n
+JOIN vtdetdev x ON x.vtpdofic=n.vtdvofic
+ AND x.vtpdtdoc=n.vtdvtdoc AND x.vtpdndoc=n.vtdvndoc
+JOIN vtvtapro v ON v.vtvpofic=n.vtdvofic
+ AND v.vtvptdoc=n.vtdvtdve AND v.vtvpndoc=n.vtdvndve
+LEFT JOIN ivproduc p ON p.ivprofic=x.vtpdofic AND p.ivprnpro=x.vtpdnpro
+LEFT JOIN ivlinpro l ON l.ivliofic=p.ivprofic AND l.ivlicodi=p.ivprline
+WHERE n.vtdvofic=? AND n.vtdvesta='91001' AND n.vtdvtdoc='10101'
+  AND v.vtvpesta='91001' AND v.vtvptdoc IN ('09003','09004','09007')
+  AND v.vtvpcalm=? AND n.vtdvfdoc>=? AND n.vtdvfdoc<?
+ORDER BY n.vtdvfdoc,n.vtdvndoc,x.vtpdnpro
 """
 
 
@@ -78,8 +105,75 @@ def growth(current, previous):
     return Decimal('1') if previous == 0 else (current - previous) / previous
 
 
-def summarize(rows):
-    """Agrupa los renglones por línea y calcula ventas y margen.
+def _linea(r):
+    """Línea agrupada de un renglón: las líneas 45 y 441 se consolidan en STIHL."""
+    original = str(r['line_id']).strip() if r['line_id'] is not None else ''
+    key = '45' if original in ('45', '441') else (original or 'SIN_LINEA')
+    if key == '45':
+        name = 'STIHL'
+    elif key == 'SIN_LINEA':
+        name = 'Sin catálogo'   # el producto no tiene línea asignada en el ERP
+    else:
+        name = str(r['line_name']).strip() if r['line_name'] else f'Sin catálogo ({key})'
+    return key, name
+
+
+def _nueva_linea(key, name):
+    return dict(id=key, name=name, sales=ZERO, margin=ZERO, sales_without_cost=ZERO, returns=ZERO)
+
+
+def _restar_devoluciones(lines, rows, details, issues):
+    """Resta las notas de crédito de la venta y del margen de su línea.
+
+    La nota de crédito trae su propio costo en `vtdetdev`, así que el margen
+    devuelto es exacto y no hace falta el kardex. Resta en el período de la
+    nota, no en el de la venta que anula: es el criterio contable, de modo que
+    una venta de diciembre devuelta en enero resta en enero. Una nota sin costo
+    utilizable resta la venta y no el margen, la misma regla que una venta sin
+    costo. Una línea puede quedar en negativo si en el período se devolvió más
+    de lo que se vendió, y así debe mostrarse.
+    """
+    for row in rows:
+        r = dict(row)
+        label = (f"Devolución {r['document_type']}/{r['document_id']}, producto {r['product_id']}"
+                 f" (venta {r['origin_type']}/{r['origin_id']})")
+        sale, vat = number(r['net_sale']), number(r['vat'])
+        cost = None
+        try:
+            cost = number(r['cost'])
+            if cost < 0:
+                cost = None
+                raise ValueError('Costo devuelto negativo; revisar la nota de crédito.')
+        except (ValueError, InvalidOperation, TypeError) as exc:
+            issues.append(f'{label}: {exc}')
+        try:
+            qty = number(r['quantity'])
+        except (ValueError, InvalidOperation, TypeError):
+            qty = None
+        key, name = _linea(r)
+        line = lines.setdefault(key, _nueva_linea(key, name))
+        line['sales'] -= sale
+        line['returns'] += sale
+        if cost is None:
+            # Sin costo no se puede saber cuánto margen se devolvió: se resta la
+            # venta y el margen queda intacto, con el importe señalado aparte.
+            line['sales_without_cost'] += sale
+            margin = None
+        else:
+            margin = sale - vat - cost
+            line['margin'] -= margin
+        r.update(movement='Devolución', quantity=None if qty is None else -qty,
+                 net_sale=-sale, vat=-vat, unit_cost=(cost / qty) if (cost is not None and qty) else None,
+                 total_cost=None if cost is None else -cost,
+                 margin=None if margin is None else -margin,
+                 kardex_quantity=None, kardex_cost=None, list_unit_price=None, discount=None,
+                 sale_unit_price=(-sale / qty) if qty else None,
+                 grouped_line_id=key, grouped_line_name=name)
+        details.append(r)
+
+
+def summarize(rows, return_rows=()):
+    """Agrupa los renglones por línea y calcula ventas y margen netos.
 
     Un renglón cuyo costo no se puede determinar NO detiene el reporte: su venta
     se cuenta y su margen no, igual que en el tablero de distribuidores y en el
@@ -87,6 +181,10 @@ def summarize(rows):
     motivo en `issues`, para que se vea qué parte del margen falta. Lo único que
     sí detiene el reporte es un renglón sin importe de venta: sin él no hay nada
     que sumar y no se sustituye por cero.
+
+    `return_rows` son las notas de crédito del mismo período y almacén: se
+    restan de la venta y del margen de su línea, de modo que todas las cifras
+    que devuelve esta función ya son netas de devoluciones.
     """
     lines, details, issues = {}, [], []
     unit_costs = {}
@@ -117,15 +215,8 @@ def summarize(rows):
         except (ValueError, InvalidOperation, TypeError) as exc:
             issues.append(f'{label}: {exc}')
 
-        original_line = str(r['line_id']).strip() if r['line_id'] is not None else ''
-        key = '45' if original_line in ('45', '441') else (original_line or 'SIN_LINEA')
-        if key == '45':
-            name = 'STIHL'
-        elif key == 'SIN_LINEA':
-            name = 'Sin catálogo'   # el producto no tiene línea asignada en el ERP
-        else:
-            name = str(r['line_name']).strip() if r['line_name'] else f'Sin catálogo ({key})'
-        line = lines.setdefault(key, dict(id=key, name=name, sales=ZERO, margin=ZERO, sales_without_cost=ZERO))
+        key, name = _linea(r)
+        line = lines.setdefault(key, _nueva_linea(key, name))
         line['sales'] += sale
         if unit is None:
             line['sales_without_cost'] += sale
@@ -134,18 +225,26 @@ def summarize(rows):
             cost = unit * qty
             margin = sale - vat - cost
             line['margin'] += margin
-        r.update(unit_cost=unit, total_cost=cost, margin=margin,
+        r.update(movement='Venta', unit_cost=unit, total_cost=cost, margin=margin,
                  sale_unit_price=(sale / qty) if qty else None,
                  grouped_line_id=key, grouped_line_name=name)
         details.append(r)
+    _restar_devoluciones(lines, return_rows, details, issues)
     return dict(lines=lines, details=details, count=len(details), issues=issues,
                 sales=sum((v['sales'] for v in lines.values()), ZERO),
                 margin=sum((v['margin'] for v in lines.values()), ZERO),
-                sales_without_cost=sum((v['sales_without_cost'] for v in lines.values()), ZERO))
+                sales_without_cost=sum((v['sales_without_cost'] for v in lines.values()), ZERO),
+                returns=sum((v['returns'] for v in lines.values()), ZERO))
 
 
 def top_lines(result):
     return sorted(result['lines'].values(), key=lambda l: (-l['margin'], l['id']))[:10]
+
+
+def _consultar(cur, sql, *parametros):
+    cur.execute(sql, *parametros)
+    columnas = [c[0] for c in cur.description]
+    return [dict(zip(columnas, fila)) for fila in cur.fetchall()]
 
 
 def fetch_comparison(periods, warehouse, connection_factory=None):
@@ -160,11 +259,11 @@ def fetch_comparison(periods, warehouse, connection_factory=None):
         cur = conn.cursor()
         results = []
         for p in periods:
-            cur.execute(SALES_SQL, '98101', warehouse, date.fromisoformat(p['start']),
-                        date.fromisoformat(p['end']) + timedelta(days=1))
-            columns = [c[0] for c in cur.description]
-            rows = [dict(zip(columns, r)) for r in cur.fetchall()]
-            results.append({**p, **summarize(rows)})
+            desde = date.fromisoformat(p['start'])
+            hasta = date.fromisoformat(p['end']) + timedelta(days=1)
+            rows = _consultar(cur, SALES_SQL, '98101', warehouse, desde, hasta)
+            devoluciones = _consultar(cur, DEVOLUCIONES_SQL, '98101', warehouse, desde, hasta)
+            results.append({**p, **summarize(rows, devoluciones)})
         return dict(warehouse=warehouse, periods=results)
     finally:
         # No commit: el módulo no emite ninguna instrucción de escritura.
@@ -229,12 +328,12 @@ def export_comparison(data, origins, output_path):
         f"Almacén {data['warehouse']} — {WAREHOUSES[data['warehouse']]}")
 
     detail=wb.create_sheet('Detalle de cálculo')
-    detail.append(['Gestión','Fecha','Punto de venta','Venta','Almacén','Producto','Línea original','Línea agrupada',
+    detail.append(['Gestión','Movimiento','Fecha','Punto de venta','Documento','Almacén','Producto','Línea original','Línea agrupada',
                    'Cantidad venta','Venta con descuento Bs','IVA Bs','Cantidad kardex','Costo kardex Bs','Costo unitario Bs','Costo vendido Bs','Margen Bs',
                    'Precio inicial unitario Bs','Descuento Bs','Precio final unitario Bs'])
     for p in periods:
         for r in p['details']:
-            values=[p['year']]+[r[k] for k in ('sale_date','document_type','document_id','warehouse','product_id',
+            values=[p['year'], r.get('movement','Venta')]+[r[k] for k in ('sale_date','document_type','document_id','warehouse','product_id',
                 'line_id','grouped_line_name','quantity','net_sale','vat','kardex_quantity','kardex_cost','unit_cost','total_cost','margin')]
             values.extend([r.get('list_unit_price'), r.get('discount'), r['sale_unit_price']])
             if detail.max_row>=1048576:
@@ -250,6 +349,12 @@ def export_comparison(data, origins, output_path):
         ['Enlace kardex','Empresa + punto de venta/tipo documento + documento + producto + almacén; sin igualdad de cantidades'],
         ['Costo','Histórico del kardex: SUM(costo) / SUM(cantidad) por documento, producto y almacén. Se calcula una vez y aplica a la cantidad de cada renglón vendido.'],
         ['Agrupación','45 + 441 → STIHL, antes del ranking'],
+        ['Devoluciones','Las notas de crédito (tipo 10101) se restan de la venta y del margen de su línea, así que '
+                        'todas las cifras del reporte son netas. Restan en el período de la nota, no en el de la '
+                        'venta que anula. Solo se consideran notas vigentes cuya venta de origen sigue vigente y '
+                        'pertenece a los mismos puntos de venta y almacén del reporte. El costo devuelto sale de la '
+                        'propia nota (vtdetdev), no del kardex. En la hoja Detalle aparecen como Movimiento = '
+                        'Devolución, con importes negativos.'],
         ['Comparación por línea','Misma línea agrupada contra todas las líneas anteriores; ranking por margen'],
         ['Sin ventas','Un período sin registros válidos se presenta con cero'],
         ['Lectura','SELECT únicamente. No se garantiza instantánea única entre consultas; evitar cambios concurrentes.'],
@@ -260,9 +365,12 @@ def export_comparison(data, origins, output_path):
                             'en la hoja Observaciones. Mientras existan, el margen está subestimado.'],
     ]: params.append(row)
     for p in periods:
-        sin_costo = p.get('sales_without_cost', ZERO)
-        aviso = (f" | SIN COSTO: Bs {sin_costo:,.2f} de {p['sales']:,.2f} "
-                 f"({sin_costo / p['sales']:.1%} de la venta)") if sin_costo else ''
+        sin_costo, devuelto = p.get('sales_without_cost', ZERO), p.get('returns', ZERO)
+        # La venta neta puede ser cero (o negativa) si se devolvió todo lo vendido.
+        parte = f" ({sin_costo / p['sales']:.1%} de la venta)" if p['sales'] else ''
+        aviso = f" | SIN COSTO: Bs {sin_costo:,.2f} de {p['sales']:,.2f}{parte}" if sin_costo else ''
+        if devuelto:
+            aviso += f" | DEVOLUCIONES RESTADAS: Bs {devuelto:,.2f}"
         params.append([str(p['year']),
                        f"{p['start']} a {p['end']} | TC {p['rate']} Bs/USD | {p['count']} renglones{aviso}"])
     incidencias = [(p['year'], i) for p in periods for i in p.get('issues', [])]

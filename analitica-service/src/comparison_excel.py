@@ -33,7 +33,7 @@ def build_totals(sh, periods, warehouse_label):
             sh.merge_cells(start_row=row,start_column=col,end_row=row,end_column=col+1)
         sh.cell(3,col,f"{p['start']} al {p['end']}")
         sh.cell(4,col,p['year'])
-        sh.cell(5,col,'Ventas Totales');sh.cell(5,col+1,'Margen Contribución')
+        sh.cell(5,col,'Ventas Netas');sh.cell(5,col+1,'Margen Contribución')
         sh.cell(6,col,float(p['sales']));sh.cell(6,col+1,float(p['margin']))
         sh.cell(9,col,float(p['rate'])).number_format='0.####'
         sh.cell(10,col,f'={a}6/{a}9');sh.cell(10,col+1,f'={b}6/{a}9')
@@ -95,7 +95,7 @@ def build_rankings(wb, ranked, origins, warehouse_label):
     # Una fuente por gestión incluye TODAS las líneas. Permite comprobar la base
     # de crecimiento aun cuando una línea no figure en el top anterior.
     source = wb.create_sheet('Datos líneas')
-    source.append(['Gestión', 'Código agrupado', 'Línea', 'Margen Bs', 'Ventas Bs', 'Origen'])
+    source.append(['Gestión', 'Código agrupado', 'Línea', 'Margen Bs', 'Ventas Bs', 'Origen'])   # netos de devoluciones
     source_rows = {}
     for period, _ in ranked:
         for line in sorted(period['lines'].values(), key=lambda l:l['id']):

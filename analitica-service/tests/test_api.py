@@ -95,8 +95,18 @@ VENTA = ['document_type', 'document_id', 'warehouse', 'sale_date', 'product_id',
          'discount', 'net_sale', 'vat', 'line_id', 'line_name', 'matches', 'kardex_quantity', 'kardex_cost']
 
 
+DEVOLUCION = ['document_type', 'document_id', 'warehouse', 'sale_date', 'origin_type', 'origin_id',
+              'product_id', 'quantity', 'net_sale', 'vat', 'cost', 'line_id', 'line_name']
+
+
 def ventas(sql, params):
+    """ERP simulado: una venta por gestión y, en 2026, una devolución parcial."""
     anio = params[2].year
+    if 'vtdevpro' in sql:
+        if anio != 2026:
+            return DEVOLUCION, []
+        return DEVOLUCION, [('10101', 1944, '05494', datetime(anio, 1, 20), '09007', 1, 7237,
+                             D('1'), D('300'), D('39'), D('100'), 398, 'LEO')]
     monto = D('1000') if anio == 2025 else D('1500')
     return VENTA, [('09007', 1, '05494', datetime(anio, 1, 5), 7237, D('2'), D('500'), D('0'), monto,
                     D('130'), 398, 'LEO', 1, D('-2'), D('-400'))]
@@ -191,7 +201,13 @@ class ApiTest(unittest.TestCase):
             self.assertEqual([p['year'] for p in datos['periods']], [2025, 2026])
             # margen = venta - IVA - costo kardex (400/2 * 2)
             self.assertAlmostEqual(datos['periods'][0]['margin'], 1000 - 130 - 400)
-            self.assertAlmostEqual(datos['rankings'][1]['lines'][0]['growth'], (970 - 470) / 470)
+            self.assertAlmostEqual(datos['periods'][0]['returns'], 0)
+            # 2026 tiene una devolución de 300: venta neta 1200 y margen neto
+            # 970 − (300 − 39 − 100).
+            self.assertAlmostEqual(datos['periods'][1]['sales'], 1200)
+            self.assertAlmostEqual(datos['periods'][1]['margin'], 809)
+            self.assertAlmostEqual(datos['periods'][1]['returns'], 300)
+            self.assertAlmostEqual(datos['rankings'][1]['lines'][0]['growth'], (809 - 470) / 470)
             self.assertEqual(datos['lineas'][0]['origin'], 'Sin clasificar')
             sin_clasificar = self.cliente.post('/api/analitica/comparativos/exportar', json=cuerpo, headers=cabecera())
             self.assertEqual(sin_clasificar.status_code, 400)
@@ -203,22 +219,33 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(len(conexion.sentencias), consultas, 'la exportación reutiliza la consulta')
         libro = load_workbook(io.BytesIO(archivo.content))
         self.assertIn('Top 10 por margen', libro.sheetnames)
+        detalle = libro['Detalle de cálculo']
+        self.assertEqual(detalle.cell(1, 2).value, 'Movimiento')
+        movimientos = [f[1] for f in detalle.iter_rows(min_row=2, values_only=True)]
+        self.assertEqual(movimientos.count('Devolución'), 1)
+        self.assertIn('Devoluciones', [f[0] for f in libro['Parámetros'].iter_rows(values_only=True)])
         self.assertFalse(conexion.confirmada)
         guardado = self.cliente.get('/api/analitica/comparativos/config', headers=cabecera()).json()
         self.assertEqual(guardado['origins'], {'398': 'Importada'})
         self.assertEqual(len(guardado['periods']), 3)
 
     def test_distribuidores(self):
+        columnas = ['customer_id', 'line_id', 'line_name', 'sales', 'detail_count', 'amount_count']
+
         def responder(sql, params):
             if 'ccmaecli' in sql:
                 return ['customer_id', 'customer_name', 'customer_status'], [(10, 'Ferretería Sur', '91001')]
-            return (['customer_id', 'line_id', 'line_name', 'sales', 'detail_count', 'amount_count'],
-                    [(10, 398, 'LEO', D('300'), 1, 1), (99, 398, 'LEO', D('700'), 2, 2)])
+            if 'vtdevpro' in sql:   # el distribuidor devolvió 100 de sus 300
+                return columnas, [(10, 398, 'LEO', D('100'), 1, 1)]
+            return columnas, [(10, 398, 'LEO', D('300'), 1, 1), (99, 398, 'LEO', D('700'), 2, 2)]
         with self.con(Conexion(responder)):
             r = self.cliente.get('/api/analitica/distribuidores/ventas?desde=2026-01-01&hasta=2026-01-31',
                                  headers=cabecera())
             self.assertEqual(r.status_code, 200, r.text)
-            self.assertAlmostEqual(r.json()['share'], 0.3)
+            # Netas: 200 de 900 (el total también baja por la devolución).
+            self.assertAlmostEqual(r.json()['share'], 200 / 900)
+            self.assertAlmostEqual(r.json()['distributor_sales'], 200)
+            self.assertAlmostEqual(r.json()['total'], 900)
             x = self.cliente.get('/api/analitica/distribuidores/padron?formato=xlsx', headers=cabecera())
             self.assertEqual(x.status_code, 200)
             self.assertEqual(load_workbook(io.BytesIO(x.content)).sheetnames, ['Todos los distribuidores', 'Parámetros'])

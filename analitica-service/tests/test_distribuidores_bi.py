@@ -37,6 +37,16 @@ def venta(cliente, fecha, monto, linea=398, nombre='LEO', almacen_='05494', vend
                 kardex_cost=None if costo is None else D(str(-costo)))
 
 
+def devolucion(cliente, fecha, monto, linea=398, nombre='LEO', almacen_='05494', vendedor=7, costo=None, cantidad=1):
+    """Nota de crédito como la devuelve DEVOLUCIONES_SQL: el cliente, el asesor y
+    el almacén son los de la venta de origen, y el costo viene en la propia nota
+    (costo=None simula una nota sin costo utilizable)."""
+    monto = D(str(monto))
+    return dict(customer_id=cliente, seller=vendedor, document_type='10101', document_id=1, warehouse=almacen_,
+                return_date=fecha, product_id=1, quantity=D(cantidad), net_sale=monto, vat=monto * D('0.13'),
+                cost=None if costo is None else D(str(costo)), line_id=linea, line_name=nombre)
+
+
 # Registro de personas del ERP (epersona): de ahí salen los nombres de los
 # vendedores. 2882 no está: ese código debe mostrarse sin nombre.
 PERSONAS = [(7, 'VICTOR ARANDA  '), (11, 'CAROLINA PAZ'), (3470, 'MARTIN SORUCO'), (99, '   ')]
@@ -44,9 +54,9 @@ PERSONAS = [(7, 'VICTOR ARANDA  '), (11, 'CAROLINA PAZ'), (3470, 'MARTIN SORUCO'
 
 class ErpFalso:
     """Devuelve los renglones cuyo cliente y fecha entran en la consulta."""
-    def __init__(self, renglones, fallar=False, personas=PERSONAS):
+    def __init__(self, renglones, fallar=False, personas=PERSONAS, devoluciones=()):
         self.renglones, self.fallar, self.sentencias = renglones, fallar, []
-        self.personas = personas
+        self.personas, self.devoluciones = personas, list(devoluciones)
 
     def __call__(self, database=None):
         return self
@@ -65,6 +75,21 @@ class ErpFalso:
             self._filas = list(self.personas)
             return
         desde, hasta = p[-2], p[-1]
+        if 'vtdevpro' in sql:
+            dentro = [r for r in self.devoluciones if desde <= r['return_date'].date() < hasta]
+            if 'GROUP BY' in sql:   # TOTALES_DEV_SQL: devoluciones de todos los clientes
+                totales = {}
+                for r in dentro:
+                    k = (r['return_date'].year, r['return_date'].month, r['warehouse'])
+                    totales[k] = totales.get(k, D(0)) + r['net_sale']
+                self.description = [('anio',), ('mes',), ('warehouse',), ('sales',)]
+                self._filas = [(*k, v) for k, v in totales.items()]
+            else:
+                clientes = {str(x) for x in p[4:-2]}
+                filas = [r for r in dentro if str(r['customer_id']) in clientes]
+                self.description = [(k,) for k in devolucion(1, datetime(2026, 1, 1), 1)]
+                self._filas = [tuple(r.values()) for r in filas]
+            return
         if 'OUTER APPLY' in sql:
             clientes = {str(x) for x in p[4:-2]}
             filas = [r for r in self.renglones if str(r['customer_id']) in clientes
@@ -158,6 +183,38 @@ class ResumenTest(Base):
         stihl = acumulado[('2026-03', '1603', '05494', '45', '7')]
         self.assertEqual((stihl['linea_nombre'], stihl['ventas'], stihl['renglones']), ('STIHL', D('500'), 2))
 
+    def test_devoluciones_restan_venta_y_margen_del_mismo_grupo(self):
+        acumulado, _ = dist_resumen.resumir([venta(1603, datetime(2026, 3, 5), 1000, costo=400)])
+        # Nota de crédito de abril por una venta de marzo: resta en abril.
+        _, omitidos = dist_resumen.resumir_devoluciones(
+            [devolucion(1603, datetime(2026, 4, 2), 1000, costo=400)], acumulado)
+        self.assertEqual(omitidos, 0)
+        marzo = acumulado[('2026-03', '1603', '05494', '398', '7')]
+        abril = acumulado[('2026-04', '1603', '05494', '398', '7')]
+        self.assertEqual(marzo['ventas'], D('1000'))
+        self.assertEqual(abril['ventas'], D('-1000'))
+        self.assertEqual(abril['margen'], -(D('1000') - D('130') - D('400')))
+        self.assertEqual(abril['renglones'], 1)
+
+    def test_devolucion_del_mismo_mes_deja_el_grupo_en_cero(self):
+        acumulado, _ = dist_resumen.resumir([venta(1603, datetime(2026, 3, 5), 1000, costo=400)])
+        dist_resumen.resumir_devoluciones([devolucion(1603, datetime(2026, 3, 20), 1000, costo=400)], acumulado)
+        grupo = acumulado[('2026-03', '1603', '05494', '398', '7')]
+        self.assertEqual((grupo['ventas'], grupo['margen']), (D('0'), D('0')))
+
+    def test_devolucion_sin_costo_resta_la_venta_y_no_el_margen(self):
+        acumulado, _ = dist_resumen.resumir([venta(1603, datetime(2026, 3, 5), 1000, costo=400)])
+        dist_resumen.resumir_devoluciones([devolucion(1603, datetime(2026, 3, 20), 300)], acumulado)
+        grupo = acumulado[('2026-03', '1603', '05494', '398', '7')]
+        self.assertEqual(grupo['ventas'], D('700'))
+        self.assertEqual(grupo['margen'], D('1000') - D('130') - D('400'))   # intacto
+        self.assertEqual(grupo['ventas_sin_costo'], D('300'))
+
+    def test_devolucion_sin_importe_se_omite_sin_detener_la_carga(self):
+        sin_importe = dict(devolucion(1603, datetime(2026, 3, 20), 1), net_sale=None)
+        acumulado, omitidos = dist_resumen.resumir_devoluciones([sin_importe])
+        self.assertEqual((omitidos, acumulado), (1, {}))
+
     def test_nombres_de_vendedores(self):
         erp = ErpFalso([venta(1603, datetime(2026, 3, 5), 1000, costo=400, vendedor=7),
                         venta(1603, datetime(2026, 4, 5), 500, costo=200, vendedor=2882)])
@@ -191,12 +248,31 @@ class ResumenTest(Base):
         self.assertEqual((carga['ultima']['estado'], carga['ultima_correcta']['estado']), ('ERROR', 'OK'))
         self.assertFalse(dist_resumen.en_curso())
 
+    def test_reconstruir_netea_las_devoluciones_y_tambien_el_total(self):
+        erp = ErpFalso([venta(1603, datetime(2026, 3, 5), 1000, costo=400),
+                        venta(55555, datetime(2026, 3, 6), 9000, costo=1)],   # no es distribuidor
+                       devoluciones=[devolucion(1603, datetime(2026, 3, 20), 250, costo=100),
+                                     devolucion(55555, datetime(2026, 3, 21), 1000, costo=100)])
+        self.assertEqual(dist_resumen.reconstruir('admin', erp, HOY)['estado'], 'OK')
+        resumen = dist_resumen.leer_resumen(self.conn)
+        self.assertEqual([(f['mes'], f['ventas']) for f in resumen], [('2026-03', D('750'))])
+        self.assertEqual(resumen[0]['margen'], (D('1000') - D('130') - D('400')) - (D('250') - D('32.5') - D('100')))
+        # El denominador de la participación baja por las devoluciones de todos
+        # los clientes: 10000 vendidos menos 1250 devueltos.
+        self.assertEqual(dist_resumen.leer_totales(self.conn)[('2026-03', '05494')], D('8750'))
+
 
 class TableroTest(unittest.TestCase):
     ULTIMO = '2026-10'
 
     def meses(self, inicio, n, monto):
         return {dist_tablero.sumar_meses(inicio, i): D(monto) for i in range(n)}
+
+    def test_variacion_sin_base_positiva_es_na(self):
+        self.assertEqual(dist_tablero.variacion(D('150'), D('100')), D('0.5'))
+        for base in (D('0'), D('-100')):
+            with self.subTest(base=base):
+                self.assertIsNone(dist_tablero.variacion(D('150'), base))
 
     def test_segmentos(self):
         s = lambda ventas, mediana=D('1000'): dist_tablero.segmentar(ventas, self.ULTIMO, mediana)

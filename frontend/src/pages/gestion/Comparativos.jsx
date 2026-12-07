@@ -109,7 +109,7 @@ export default function Comparativos() {
                 {resultado.periods.filter((p) => p.sales_without_cost > 0).map((p) => (
                   <div key={p.year}>
                     {p.year}: Bs {dinero(p.sales_without_cost)} de Bs {dinero(p.sales)}{" "}
-                    ({porcentaje(p.sales_without_cost / p.sales, 1)} de la venta) ·{" "}
+                    {p.sales > 0 && <>({porcentaje(p.sales_without_cost / p.sales, 1)} de la venta) ·{" "}</>}
                     {p.issues.length} {p.issues.length === 1 ? "renglón" : "renglones"}
                   </div>
                 ))}
@@ -123,7 +123,7 @@ export default function Comparativos() {
             )}
             <table className="tabla-productos">
               <thead>
-                <tr><th>Gestión</th><th>Período</th><th className="num">Ventas Bs</th><th className="num">Margen Bs</th>
+                <tr><th>Gestión</th><th>Período</th><th className="num">Ventas netas Bs</th><th className="num">Margen Bs</th>
                   <th className="num">TC</th><th className="num">Ventas USD</th><th className="num">Margen USD</th><th className="num">Renglones</th></tr>
               </thead>
               <tbody>
@@ -137,6 +137,16 @@ export default function Comparativos() {
                 ))}
               </tbody>
             </table>
+            <p className="nota">
+              Las cifras son netas de devoluciones: las notas de crédito se restan de la venta y del margen de su
+              línea, en el mes en que se emitieron.
+              {resultado.periods.some((p) => p.returns > 0) && (
+                <> Restado en este comparativo:{" "}
+                  {resultado.periods.filter((p) => p.returns > 0)
+                    .map((p) => `${p.year}: Bs ${dinero(p.returns)}`).join(" · ")}.
+                </>
+              )}
+            </p>
           </div>
 
           <div className="dos-columnas">

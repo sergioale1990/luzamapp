@@ -1,4 +1,9 @@
-"""Clientes con lista 2 actual y participación en ventas. SQL Server: solo SELECT."""
+"""Clientes con lista 2 actual y participación en ventas. SQL Server: solo SELECT.
+
+Las cifras son netas de devoluciones: las notas de crédito (vtdevpro/vtdetdev,
+tipo 10101) se restan del cliente y de la línea que corresponde, en el período
+de la nota. El cliente sale de la venta de origen, porque la nota no lo guarda.
+"""
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -30,6 +35,26 @@ LEFT JOIN ivlinpro l ON l.ivliofic=p.ivprofic AND l.ivlicodi=p.ivprline
 WHERE v.vtvpofic=? AND v.vtvpesta='91001'
  AND v.vtvptdoc IN ('09003','09004','09007')
  AND v.vtvpcalm IN ({warehouses}) AND v.vtvpfdoc>=? AND v.vtvpfdoc<?
+GROUP BY v.vtvpccli,p.ivprline,l.ivlidesc
+"""
+
+# Devoluciones. Se exige que la venta de origen siga vigente y pertenezca a los
+# mismos puntos de venta y almacenes que suma el reporte, para restar
+# exactamente de lo que se sumo. La fecha que filtra es la de la nota.
+RETURNS_SQL = """
+SELECT v.vtvpccli AS customer_id, p.ivprline AS line_id,
+       l.ivlidesc AS line_name, SUM(x.vtpdvdmn) AS sales,
+       COUNT(*) AS detail_count, COUNT(x.vtpdvdmn) AS amount_count
+FROM vtdevpro n
+JOIN vtdetdev x ON x.vtpdofic=n.vtdvofic
+ AND x.vtpdtdoc=n.vtdvtdoc AND x.vtpdndoc=n.vtdvndoc
+JOIN vtvtapro v ON v.vtvpofic=n.vtdvofic
+ AND v.vtvptdoc=n.vtdvtdve AND v.vtvpndoc=n.vtdvndve
+LEFT JOIN ivproduc p ON p.ivprofic=x.vtpdofic AND p.ivprnpro=x.vtpdnpro
+LEFT JOIN ivlinpro l ON l.ivliofic=p.ivprofic AND l.ivlicodi=p.ivprline
+WHERE n.vtdvofic=? AND n.vtdvesta='91001' AND n.vtdvtdoc='10101'
+ AND v.vtvpesta='91001' AND v.vtvptdoc IN ('09003','09004','09007')
+ AND v.vtvpcalm IN ({warehouses}) AND n.vtdvfdoc>=? AND n.vtdvfdoc<?
 GROUP BY v.vtvpccli,p.ivprline,l.ivlidesc
 """
 
@@ -70,14 +95,19 @@ def get_directory(connection_factory=None):
 
 
 def ratio(value,total):
-    return value/total if total else None
+    # Sin un total positivo no hay participación que informar: con las
+    # devoluciones netas un total puede quedar en cero o en negativo.
+    return value/total if total>0 else None
 
 
-def prepare_report(rows,customers,line_filter=None):
-    """El denominador incluye todas las ventas; el numerador usa lista 2 ACTUAL."""
+def prepare_report(rows,customers,line_filter=None,return_rows=()):
+    """El denominador incluye todas las ventas; el numerador usa lista 2 ACTUAL.
+
+    `return_rows` son las devoluciones del período: restan de la línea y del
+    cliente, de modo que todas las cifras quedan netas."""
     if line_filter=='441':line_filter='45'
     lines={};pairs={};totals={}
-    for r in rows:
+    for r,signo in [(x,1) for x in rows]+[(x,-1) for x in return_rows]:
         if r['amount_count']!=r['detail_count']:
             raise ValueError('Hay importes de venta nulos; no se genera un total parcial.')
         original=str(r['line_id']).strip() if r['line_id'] is not None else 'SIN_LINEA'
@@ -85,7 +115,7 @@ def prepare_report(rows,customers,line_filter=None):
         if line_filter and key!=line_filter:continue
         name='STIHL' if key=='45' else str(r.get('line_name') or f'Sin catálogo ({key})').strip()
         line=lines.setdefault(key,dict(id=key,name=name,total=ZERO,distributor_sales=ZERO))
-        amount=number(r['sales']);line['total']+=amount
+        amount=signo*number(r['sales']);line['total']+=amount
         customer=str(r['customer_id']).strip()
         if customer in customers:
             line['distributor_sales']+=amount
@@ -124,7 +154,9 @@ def fetch_report(start,end,warehouse='TODOS',line_filter=None,connection_factory
         customers=directory_rows(read_rows(cur,DIRECTORY_SQL,'98101'))
         sql=SALES_SQL.format(warehouses=','.join('?' for _ in warehouses))
         rows=read_rows(cur,sql,'98101',*warehouses,first,last+timedelta(days=1))
-        result=prepare_report(rows,customers,line_filter)
+        devoluciones=read_rows(cur,RETURNS_SQL.format(warehouses=','.join('?' for _ in warehouses)),
+                               '98101',*warehouses,first,last+timedelta(days=1))
+        result=prepare_report(rows,customers,line_filter,devoluciones)
         result.update(start=start,end=end,warehouse=warehouse,line_filter=line_filter,
                       generated_at=datetime.now(),database=current_database())
         return result
@@ -184,6 +216,9 @@ def export_report(data,path,directory_only=False):
         ['Alcance del padrón','Todos los clientes con asignación activa de lista 2, incluso sin compras. Se informa el estado del cliente.'],
         ['Histórico','Clasificación ACTUAL del cliente; se incluyen todas sus ventas válidas, aunque se usara lista 1 u otra.'],
         ['Importe','SUM(vtdetvta.vtdpvnmn): venta total con descuento aplicado, sin multiplicar por cantidad ni restar IVA.'],
+        ['Devoluciones','Netas: las notas de crédito (tipo 10101) se restan de la línea y del cliente de la venta de origen, '
+                        'en el período de la nota. Un total puede quedar en cero o negativo si se devolvió todo lo vendido; '
+                        'las participaciones con denominador no positivo se informan como n.a.'],
         ['Generado',str(data['generated_at'])],['Lectura','Solo SELECT en SQL Server. No se garantiza instantánea única frente a cambios concurrentes.']]
     if not directory_only:
         params.extend([['Desde',data['start']],['Hasta (incluida)',data['end']],
