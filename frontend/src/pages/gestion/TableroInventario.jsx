@@ -214,6 +214,15 @@ export default function TableroInventario() {
             )}
           </div>
 
+          {!datos.valorizacion && datos.parametros.aviso_tipo_cambio && (
+            <p className="alerta">
+              No se pudo calcular el costo de reposición porque no se pudo leer el tipo de cambio del
+              ERP: {datos.parametros.aviso_tipo_cambio} Falta ejecutar{" "}
+              <code>db/erp/permisos_inventario.sql</code>, o puedes escribir el tipo de cambio arriba
+              para calcularlo igual. El resto del tablero no se ve afectado.
+            </p>
+          )}
+
           {datos.valorizacion && (
             <div className="panel">
               <h2>Costo histórico contra costo de reposición</h2>

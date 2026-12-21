@@ -50,7 +50,9 @@ Reposición
 """
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+import logging
 
+log = logging.getLogger('analitica.inventario')
 COMPANY = '98101'
 ZERO = Decimal('0')
 
@@ -689,7 +691,7 @@ def obtener(meses=12, factor=Decimal('1'), por_origen=None, cuantos_lentos=10,
         # ocho meses tendría un solo ingreso y no habría intervalo que medir.
         desde_ingresos, _ = _periodo(max(meses, 36), hoy)
         ingresos = _leer(cur, INGRESOS_SQL, COMPANY, desde_ingresos, hasta)
-        tipo_cambio, fecha_tc = _tipo_de_cambio(cur, tipo_cambio)
+        tipo_cambio, fecha_tc, aviso_tc = _tipo_de_cambio(cur, tipo_cambio)
     finally:
         conn.close()   # sin commit: el módulo no escribe nada
     lineas = clasificar_lineas(ingresos)
@@ -704,20 +706,31 @@ def obtener(meses=12, factor=Decimal('1'), por_origen=None, cuantos_lentos=10,
         almacenes_excluidos=[dict(codigo=c, nombre=n) for c, n in sorted(EXCLUIDOS.items())],
         cobertura_por_origen=dict(COBERTURA_POR_ORIGEN, **(por_origen or {})),
         historia_de_ingresos=desde_ingresos.isoformat(),
-        tipo_cambio=tipo_cambio, tipo_cambio_fecha=fecha_tc,
+        tipo_cambio=tipo_cambio, tipo_cambio_fecha=fecha_tc, aviso_tipo_cambio=aviso_tc,
         generado=datetime.now().isoformat(timespec='seconds'))
     return datos
 
 
 def _tipo_de_cambio(cur, indicado=None):
-    """El tipo de cambio a usar y de qué fecha sale. Indicado manda sobre el ERP."""
+    """El tipo de cambio a usar, de qué fecha sale y qué falló si no se pudo leer.
+
+    Es un dato auxiliar: hace falta para el costo de reposición, no para el
+    inventario en sí. Si no se puede leer —por ejemplo si al usuario del ERP le
+    falta permiso sobre `cobtcamb`— el tablero igual se arma y solo queda sin
+    esa parte, con el motivo a la vista. Lo que indique la pantalla manda sobre
+    lo que diga el ERP.
+    """
     if indicado is not None and indicado > 0:
-        return indicado, 'indicado en pantalla'
-    filas = _leer(cur, TIPO_DE_CAMBIO_SQL)
+        return indicado, 'indicado en pantalla', None
+    try:
+        filas = _leer(cur, TIPO_DE_CAMBIO_SQL)
+    except Exception as exc:
+        log.warning('No se pudo leer el tipo de cambio del ERP: %s', exc)
+        return None, None, str(exc)[:300]
     if not filas:
-        return None, None
+        return None, None, 'La tabla de tipos de cambio del ERP no tiene registros.'
     fecha = _fecha(filas[0].get('fecha'))
-    return _num(filas[0].get('oficial')), (fecha.isoformat() if fecha else None)
+    return _num(filas[0].get('oficial')), (fecha.isoformat() if fecha else None), None
 
 
 def consignacion(almacen='05414', lista=2, tipo_cambio=None, connection_factory=None):
@@ -735,13 +748,12 @@ def consignacion(almacen='05414', lista=2, tipo_cambio=None, connection_factory=
     try:
         cur = conn.cursor()
         filas = _leer(cur, CONSIGNACION_SQL, int(lista), COMPANY, almacen)
-        if tipo_cambio is None:
-            tc = _leer(cur, TIPO_DE_CAMBIO_SQL)
-            tipo_cambio = _num(tc[0]['oficial']) if tc else None
+        tipo_cambio, _, aviso = _tipo_de_cambio(cur, tipo_cambio)
     finally:
         conn.close()
     if tipo_cambio is None or tipo_cambio <= 0:
-        raise ValueError('Falta el tipo de cambio para valorizar los precios en dólares.')
+        raise ValueError('Falta el tipo de cambio para valorizar los precios en dólares.'
+                         + (f' {aviso}' if aviso else ''))
     productos, sin_precio = [], []
     total_costo, total_precio = ZERO, ZERO
     for fila in filas:

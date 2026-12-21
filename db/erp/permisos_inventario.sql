@@ -19,6 +19,7 @@ GRANT SELECT ON dbo.coprovee TO luzam_reportes;   -- maestro de proveedores
 GRANT SELECT ON dbo.coordcom TO luzam_reportes;   -- ordenes de compra (en desuso)
 GRANT SELECT ON dbo.ivgrupro TO luzam_reportes;   -- grupos y subgrupos de producto
 GRANT SELECT ON dbo.ivsubpro TO luzam_reportes;
+GRANT SELECT ON dbo.cobtcamb TO luzam_reportes;   -- tipos de cambio
 GO
 
 USE orixdbs;
@@ -35,16 +36,17 @@ GRANT SELECT ON dbo.coprovee TO luzam_reportes;
 GRANT SELECT ON dbo.coordcom TO luzam_reportes;
 GRANT SELECT ON dbo.ivgrupro TO luzam_reportes;
 GRANT SELECT ON dbo.ivsubpro TO luzam_reportes;
+GRANT SELECT ON dbo.cobtcamb TO luzam_reportes;   -- tipos de cambio
 GO
 
 -- ------------------------------- Comprobacion -------------------------------
--- Debe devolver 12 filas en cada base. Para la otra base, cambiar el USE.
+-- Debe devolver 13 filas en cada base. Para la otra base, cambiar el USE.
 SELECT o.name AS tabla, pe.permission_name AS permiso
 FROM sys.database_permissions pe
 JOIN sys.database_principals pr ON pr.principal_id = pe.grantee_principal_id
 JOIN sys.objects o ON o.object_id = pe.major_id
 WHERE pr.name = 'luzam_reportes' AND pe.class = 1
   AND o.name IN ('ivtraspa','ivdtrasp','ivcomloc','ivdcoloc','ivrecpro','ivdrepro',
-                 'ivconteo','ivdcoteo','coprovee','coordcom','ivgrupro','ivsubpro')
+                 'ivconteo','ivdcoteo','coprovee','coordcom','ivgrupro','ivsubpro','cobtcamb')
 ORDER BY o.name;
 GO

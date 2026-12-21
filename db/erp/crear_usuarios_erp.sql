@@ -77,6 +77,7 @@ GRANT SELECT ON dbo.coprovee TO luzam_reportes;   -- maestro de proveedores
 GRANT SELECT ON dbo.coordcom TO luzam_reportes;   -- ordenes de compra (en desuso)
 GRANT SELECT ON dbo.ivgrupro TO luzam_reportes;   -- grupos y subgrupos de producto
 GRANT SELECT ON dbo.ivsubpro TO luzam_reportes;
+GRANT SELECT ON dbo.cobtcamb TO luzam_reportes;   -- tipos de cambio (costo de reposicion)
 GO
 
 -- Reporte del taller (modulo vs*) y catalogo general de codigos.
@@ -147,6 +148,7 @@ GRANT SELECT ON dbo.coprovee TO luzam_reportes;   -- maestro de proveedores
 GRANT SELECT ON dbo.coordcom TO luzam_reportes;   -- ordenes de compra (en desuso)
 GRANT SELECT ON dbo.ivgrupro TO luzam_reportes;   -- grupos y subgrupos de producto
 GRANT SELECT ON dbo.ivsubpro TO luzam_reportes;
+GRANT SELECT ON dbo.cobtcamb TO luzam_reportes;   -- tipos de cambio (costo de reposicion)
 GO
 
 -- Reporte del taller (modulo vs*) y catalogo general de codigos.

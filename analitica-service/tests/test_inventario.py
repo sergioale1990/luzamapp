@@ -280,6 +280,27 @@ class ConsultasTest(unittest.TestCase):
         self.assertEqual([p['producto'] for p in datos['sin_precio']], ['3'])
         self.assertIsNone(next(p for p in datos['productos'] if p['producto'] == '3')['precio'])
 
+    def test_sin_permiso_sobre_los_tipos_de_cambio_el_tablero_igual_se_arma(self):
+        def responder(sql, parametros):
+            if 'cobtcamb' in sql:
+                raise RuntimeError("Se denegó el permiso SELECT en el objeto 'cobtcamb'")
+            return [], []
+        conexion = self.Conexion(responder)
+        datos = inv.obtener(meses=12, hoy=HOY, connection_factory=lambda: conexion)
+        self.assertIsNone(datos['valorizacion'])
+        self.assertIn('cobtcamb', datos['parametros']['aviso_tipo_cambio'])
+        self.assertTrue(conexion.cerrada)
+
+    def test_el_tipo_de_cambio_de_pantalla_evita_consultar_el_erp(self):
+        def responder(sql, parametros):
+            if 'cobtcamb' in sql:
+                raise AssertionError('no debería consultarse')
+            return [], []
+        datos = inv.obtener(meses=12, hoy=HOY, tipo_cambio=D('12.1'),
+                            connection_factory=lambda: self.Conexion(responder))
+        self.assertEqual(datos['parametros']['tipo_cambio'], D('12.1'))
+        self.assertEqual(datos['parametros']['tipo_cambio_fecha'], 'indicado en pantalla')
+
     def test_la_consignacion_exige_tipo_de_cambio(self):
         conexion = self.Conexion(lambda sql, p: ([], []))
         with self.assertRaises(ValueError):
