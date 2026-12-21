@@ -178,6 +178,14 @@ Las ventas y el margen son netos de devoluciones (ver *Devoluciones*); la column
   disponible cero, que es justamente donde más falta hace.
 - **Traslado sugerido**: excedente sobre la propia cobertura de un almacén frente al faltante de
   otro. Todo el stock del showroom cuenta como excedente.
+- **Costo de reposición**: el costo en bolivianos de cada producto quedó fijado al tipo de cambio
+  del día en que entró, así que con la devaluación el inventario viejo figura mucho más barato de
+  lo que costaría reponerlo. El tablero informa las dos cifras, como la valorización paralela de un
+  ERP grande: el costo histórico, que cuadra con la contabilidad y no se toca, y el costo de
+  reposición (costo en dólares del ERP por el tipo de cambio vigente). La diferencia es **resultado
+  por tenencia**: ganancia real pero por una sola vez, que se agota al reponer el stock; no es
+  margen comercial y no sirve para fijar precios. El tipo de cambio sale de `cobtcamb` y se puede
+  fijar otro en pantalla, por ejemplo el paralelo que usa el comparativo de gestiones.
 - **Consignación**: `/inventario/consignacion` valoriza el almacén de Impormaq al costo y al
   precio de lista (2 por defecto), con el tipo de cambio del día. La diferencia es el margen que
   está en poder del distribuidor.

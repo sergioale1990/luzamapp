@@ -36,6 +36,33 @@ def exportar(datos, ruta):
         ['Traslados sugeridos', len(datos['traslados'])],
     ], moneda=(2,), anchos={1: 52, 2: 22})
 
+    v = datos.get('valorizacion')
+    if v:
+        _hoja(wb, 'Costo de reposición', ['Indicador', 'Valor'], [
+            ['Tipo de cambio usado (Bs por USD)', v['tipo_cambio']],
+            ['Inventario al costo histórico Bs', v['costo_historico']],
+            ['Inventario en USD', v['costo_usd']],
+            ['Tipo de cambio implícito del inventario', v['tipo_implicito']],
+            ['Costo de reponerlo hoy Bs', v['costo_reposicion']],
+            ['Diferencia no contabilizada Bs', v['brecha']],
+            ['Diferencia sobre el costo del libro', v['brecha_relativa']],
+            ['Inventario sin costo en USD Bs', v['sin_costo_usd']],
+            ['Costo de lo vendido en el período, histórico Bs', v['vendido_historico']],
+            ['Costo de lo vendido en el período, en USD', v['vendido_usd']],
+            ['Tipo de cambio implícito de lo vendido', v['tipo_implicito_vendido']],
+            ['Costo de reponer lo vendido Bs', v['vendido_reposicion']],
+            ['Resultado por tenencia del período Bs', v['tenencia_realizada']],
+        ], moneda=(2,), anchos={1: 50, 2: 22})
+        hoja = wb['Costo de reposición']
+        hoja.cell(8, 2).number_format = '0.0%'
+        _hoja(wb, 'Reposición por línea',
+              ['Código', 'Línea', 'Costo histórico Bs', 'Costo en USD', 'Costo de reposición Bs',
+               'Diferencia Bs', 'Tipo de cambio implícito'],
+              [[l['id'], l['nombre'], l['costo'], l['costo_usd'], l['costo_reposicion'],
+                l['brecha'], l['tipo_implicito']]
+               for l in sorted(datos['lineas'], key=lambda x: -(x['brecha'] or 0))],
+              moneda=(3, 4, 5, 6), anchos={2: 28, 3: 20, 5: 22, 6: 18, 7: 22})
+
     _hoja(wb, 'Por almacén',
           ['Código', 'Almacén', '¿Vende?', 'Inventario al costo Bs', 'Costo vendido en el período Bs',
            'Productos'],
@@ -107,6 +134,12 @@ def exportar(datos, ruta):
         ['Almacenes excluidos', ', '.join(f"{a['codigo']} {a['nombre']}"
                                           for a in p['almacenes_excluidos'])],
         ['Valorización', 'Al costo del ERP (ivalmpro), en bolivianos. No es precio de venta.'],
+        ['Costo de reposición', 'El costo en bolivianos quedó fijado al tipo de cambio del día en que '
+                               'entró la mercadería. El costo de reposición es el costo en dólares del '
+                               'ERP (ivalmpro.ivapctus, ivkardex.ivkpctus) por el tipo de cambio '
+                               'vigente. La diferencia es resultado por tenencia: ganancia por una sola '
+                               'vez que se agota al reponer el stock, no margen comercial. El costo '
+                               'histórico no se modifica: se informan los dos.'],
         ['Movimiento', 'Salidas del kardex con transacción 05605 (venta). Incluye la venta del '
                        'taller, que también deja su salida en el kardex.'],
         ['Días de inventario', 'Costo del stock en almacenes que venden ÷ costo de venta diario '

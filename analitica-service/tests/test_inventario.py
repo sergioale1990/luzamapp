@@ -9,17 +9,20 @@ DESDE, HASTA = date(2025, 12, 21), date(2026, 12, 22)
 
 
 def stock(producto, almacen='05494', unidades='10', costo='1000', linea=398,
-          nombre='LEO', unitario='100', estado='05201', disponible=None):
+          nombre='LEO', unitario='100', estado='05201', disponible=None, usd='100'):
     return dict(producto=producto, almacen=almacen, stock=D(unidades),
                 disponible=D(disponible if disponible is not None else unidades),
                 comprometido=D('0'), costo_unitario=D(unitario), costo_total=D(costo),
+                costo_total_usd=None if usd is None else D(usd),
                 linea=linea, linea_nombre=nombre, descripcion=f'Producto {producto}',
                 codigo_fabrica='F-1', estado=estado)
 
 
-def venta(producto, almacen='05494', unidades='120', costo='6000', linea=398, nombre='LEO'):
+def venta(producto, almacen='05494', unidades='120', costo='6000', linea=398, nombre='LEO',
+          usd='600'):
     return dict(producto=producto, almacen=almacen, unidades=D(unidades),
-                costo_vendido=D(costo), salidas=5, linea=linea, linea_nombre=nombre,
+                costo_vendido=D(costo), costo_vendido_usd=None if usd is None else D(usd),
+                salidas=5, linea=linea, linea_nombre=nombre,
                 descripcion=f'Producto {producto}')
 
 
@@ -163,6 +166,61 @@ class TableroTest(unittest.TestCase):
     def test_sin_faltante_en_ningun_almacen_no_se_propone_traslado(self):
         datos = self.armar([stock(7, '05495', unidades='40', costo='4000')])
         self.assertEqual(datos['traslados'], [])
+
+
+class ValorizacionTest(unittest.TestCase):
+    """Costo histórico contra costo de reposición."""
+
+    def armar(self, filas_stock, filas_venta=(), **kw):
+        return inv.armar(filas_stock, filas_venta, (), {}, HOY, DESDE, HASTA, **kw)
+
+    def test_sin_tipo_de_cambio_no_se_valoriza_nada(self):
+        datos = self.armar([stock(1)])
+        self.assertIsNone(datos['valorizacion'])
+        self.assertIsNone(datos['lineas'][0]['costo_reposicion'])
+
+    def test_la_brecha_es_el_costo_en_dolares_al_cambio_de_hoy(self):
+        # Entró a 6,96 y hoy el dólar está a 12,10.
+        datos = self.armar([stock(1, costo='696', usd='100')], tipo_cambio=D('12.1'))
+        v = datos['valorizacion']
+        self.assertEqual(v['costo_historico'], D('696'))
+        self.assertEqual(v['costo_usd'], D('100'))
+        self.assertEqual(v['costo_reposicion'], D('1210.0'))
+        self.assertEqual(v['brecha'], D('514.0'))
+        self.assertEqual(v['tipo_implicito'], D('6.96'))
+        self.assertAlmostEqual(float(v['brecha_relativa']), 514 / 696, places=6)
+
+    def test_el_resultado_por_tenencia_sale_de_lo_vendido(self):
+        datos = self.armar([stock(1, costo='696', usd='100')],
+                           [venta(1, costo='1392', usd='200')], tipo_cambio=D('12.1'))
+        v = datos['valorizacion']
+        self.assertEqual(v['vendido_historico'], D('1392'))
+        self.assertEqual(v['vendido_reposicion'], D('2420.0'))
+        self.assertEqual(v['tenencia_realizada'], D('1028.0'))
+        self.assertEqual(v['tipo_implicito_vendido'], D('6.96'))
+
+    def test_un_renglon_sin_costo_en_dolares_no_se_valoriza_y_se_informa(self):
+        datos = self.armar([stock(1, costo='696', usd='100'), stock(2, costo='500', usd=None)],
+                           tipo_cambio=D('12.1'))
+        v = datos['valorizacion']
+        self.assertEqual(v['costo_historico'], D('1196'))   # el histórico sí los incluye a los dos
+        self.assertEqual(v['costo_usd'], D('100'))          # la reposición solo al que tiene dólares
+        self.assertEqual(v['sin_costo_usd'], D('500'))
+
+    def test_cada_linea_lleva_su_tipo_de_cambio_implicito(self):
+        datos = self.armar([stock(1, costo='696', usd='100', linea=398, nombre='LEO'),
+                            stock(2, costo='1041', usd='100', linea=58, nombre='VULCANO')],
+                           tipo_cambio=D('12.1'))
+        por_linea = {l['nombre']: l for l in datos['lineas']}
+        self.assertEqual(por_linea['LEO']['tipo_implicito'], D('6.96'))
+        self.assertEqual(por_linea['VULCANO']['tipo_implicito'], D('10.41'))
+        self.assertEqual(por_linea['LEO']['brecha'], D('514.0'))
+
+    def test_el_costo_historico_no_se_modifica_al_valorizar(self):
+        sin_tc = self.armar([stock(1, costo='696', usd='100')])
+        con_tc = self.armar([stock(1, costo='696', usd='100')], tipo_cambio=D('12.1'))
+        self.assertEqual(sin_tc['total']['costo'], con_tc['total']['costo'])
+        self.assertEqual(sin_tc['lineas'][0]['costo'], con_tc['lineas'][0]['costo'])
 
 
 class PeriodoTest(unittest.TestCase):

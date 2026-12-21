@@ -56,6 +56,10 @@ function Tabla({ encabezados, filas, vacio = "Sin datos.", numericas = [] }) {
 export default function TableroInventario() {
   const [meses, setMeses] = useState(12);
   const [factor, setFactor] = useState("1");
+  // Vacío = el del ERP. Se puede fijar otro para comparar con el criterio del
+  // comparativo de gestiones, que usa el paralelo de la fecha.
+  const [tipoCambio, setTipoCambio] = useState("");
+  const [tcEnUso, setTcEnUso] = useState("");
   const [datos, setDatos] = useState(null);
   const [linea, setLinea] = useState(null);
   const [consignacion, setConsignacion] = useState(null);
@@ -64,10 +68,10 @@ export default function TableroInventario() {
 
   useEffect(() => {
     accion.ejecutar(async () => {
-      setDatos(await analitica.obtener("/inventario", { meses, factor, lentos: 10 }));
+      setDatos(await analitica.obtener("/inventario", { meses, factor, lentos: 10, tipo_cambio: tcEnUso }));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meses, factor]);
+  }, [meses, factor, tcEnUso]);
 
   useEffect(() => {
     accion.ejecutar(async () => {
@@ -167,9 +171,27 @@ export default function TableroInventario() {
               ×{factor} sobre el intervalo real de reposición de cada línea
             </span>
           </label>
+          <label>
+            Tipo de cambio
+            <span>
+              <input type="number" step="0.01" min="0" style={{ width: 90 }}
+                     value={tipoCambio} placeholder={datos?.parametros?.tipo_cambio ?? ""}
+                     onChange={(e) => setTipoCambio(e.target.value)}
+                     onBlur={() => setTcEnUso(tipoCambio)}
+                     onKeyDown={(e) => { if (e.key === "Enter") setTcEnUso(tipoCambio); }} />
+              {tcEnUso && (
+                <button type="button" className="enlace" style={{ marginLeft: 8 }}
+                        onClick={() => { setTipoCambio(""); setTcEnUso(""); }}>
+                  usar el del ERP
+                </button>
+              )}
+            </span>
+            <span className="nota">Bs por USD, para el costo de reposición</span>
+          </label>
           <button type="button" className="secundario"
                   onClick={() => accion.ejecutar(async () =>
-                    analitica.descargar("/inventario", { meses, factor, lentos: 10, formato: "xlsx" },
+                    analitica.descargar("/inventario",
+                                        { meses, factor, lentos: 10, tipo_cambio: tcEnUso, formato: "xlsx" },
                                         "inventario.xlsx"))}>
             Descargar Excel
           </button>
@@ -191,6 +213,67 @@ export default function TableroInventario() {
                          alerta />
             )}
           </div>
+
+          {datos.valorizacion && (
+            <div className="panel">
+              <h2>Costo histórico contra costo de reposición</h2>
+              <p className="nota">
+                El costo en bolivianos de cada producto quedó fijado al tipo de cambio del día en que
+                entró. Multiplicar su costo en dólares por el tipo de cambio de hoy
+                ({datos.valorizacion.tipo_cambio} Bs/USD, {datos.parametros.tipo_cambio_fecha}) dice
+                lo que costaría reponerlo. La diferencia es <strong>resultado por tenencia</strong>:
+                ganancia real, pero por una sola vez, que se agota al reponer el stock. No es margen
+                comercial y no sirve para fijar precios.
+              </p>
+              <div className="indicadores">
+                <Indicador titulo="Inventario al costo histórico"
+                           valor={`Bs ${dinero(datos.valorizacion.costo_historico)}`}
+                           detalle={`USD ${dinero(datos.valorizacion.costo_usd)} · tipo de cambio implícito ${datos.valorizacion.tipo_implicito.toFixed(2)}`} />
+                <Indicador titulo="Costo de reponerlo hoy"
+                           valor={`Bs ${dinero(datos.valorizacion.costo_reposicion)}`}
+                           detalle={`a ${datos.valorizacion.tipo_cambio} Bs/USD`} />
+                <Indicador titulo="Diferencia no contabilizada"
+                           valor={`Bs ${dinero(datos.valorizacion.brecha)}`}
+                           detalle={`${porcentaje(datos.valorizacion.brecha_relativa, 1)} sobre el costo del libro`}
+                           alerta />
+                <Indicador titulo="Resultado por tenencia del período"
+                           valor={`Bs ${dinero(datos.valorizacion.tenencia_realizada)}`}
+                           detalle="Parte del margen que no es margen comercial"
+                           alerta />
+              </div>
+              {datos.valorizacion.sin_costo_usd > 0 && (
+                <p className="alerta">
+                  Bs {dinero(datos.valorizacion.sin_costo_usd)} de inventario no tienen costo en
+                  dólares en el ERP y quedaron fuera del costo de reposición.
+                </p>
+              )}
+              <p className="nota">
+                En el período se vendió mercadería que costó Bs{" "}
+                {dinero(datos.valorizacion.vendido_historico)} según el libro (tipo de cambio
+                implícito {datos.valorizacion.tipo_implicito_vendido.toFixed(2)}) y que hoy costaría
+                Bs {dinero(datos.valorizacion.vendido_reposicion)} reponer.
+              </p>
+              <Tabla
+                encabezados={["Línea", "Costo histórico Bs", "Costo de reposición Bs", "Diferencia Bs",
+                              "Tipo de cambio implícito"]}
+                numericas={[1, 2, 3, 4]}
+                filas={datos.lineas
+                  .filter((l) => l.brecha !== null && l.brecha > 0)
+                  .sort((a, b) => b.brecha - a.brecha)
+                  .slice(0, 12)
+                  .map((l) => ({
+                    clave: l.id,
+                    titulo: `${l.nombre}: USD ${dinero(l.costo_usd)}`,
+                    celdas: [l.nombre, dinero(l.costo), dinero(l.costo_reposicion), dinero(l.brecha),
+                             l.tipo_implicito === null ? "n.a." : l.tipo_implicito.toFixed(2)],
+                  }))}
+                vacio="Sin diferencias que informar." />
+              <p className="nota">
+                Un tipo de cambio implícito de 6,96 significa que esa mercadería entró antes de la
+                devaluación y sigue valorizada a ese precio.
+              </p>
+            </div>
+          )}
 
           <div className="panel">
             <h2>Dónde está el capital</h2>

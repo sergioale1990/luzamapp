@@ -23,6 +23,19 @@ Movimiento
     803 iguales a la fecha de alta) que se leerían como "hace 9.000 días" en vez
     de "nunca se vendió".
 
+Costo de reposición
+  - El ERP guarda cada costo en bolivianos y en dólares (`ivapctus` en las
+    existencias, `ivkpctus` en el kardex). El costo en bolivianos quedó fijado
+    al tipo de cambio del día en que entró la mercadería, así que con la
+    devaluación el inventario viejo figura mucho más barato de lo que costaría
+    reponerlo hoy.
+  - Por eso se informan las dos cosas, como hace la valorización paralela de un
+    ERP grande: el costo histórico, que es el que cuadra con la contabilidad, y
+    el costo de reposición (costo en dólares por el tipo de cambio vigente). La
+    diferencia es resultado por tenencia, no margen comercial: es ganancia por
+    una sola vez y se agota al reponer el stock.
+  - Ninguno de los dos reemplaza al otro; el histórico no se toca.
+
 Reposición
   - El stock mínimo del ERP está cargado en 54 filas de 55.701, así que no se
     usa: el punto de reposición se calcula con la demanda real.
@@ -68,6 +81,7 @@ STOCK_SQL = """
 SELECT a.ivapnpro AS producto, a.ivapalma AS almacen, a.ivapstto AS stock,
        a.ivapstdi AS disponible, a.ivapstco AS comprometido,
        a.ivapcubs AS costo_unitario, a.ivapctbs AS costo_total,
+       a.ivapctus AS costo_total_usd,
        p.ivprline AS linea, l.ivlidesc AS linea_nombre,
        p.ivprdesc AS descripcion, p.ivprcfab AS codigo_fabrica, p.ivprstat AS estado
 FROM ivalmpro a
@@ -81,6 +95,7 @@ WHERE a.ivapofic=? AND a.ivapstto>0 AND a.ivapalma IN ({almacenes})
 MOVIMIENTO_SQL = """
 SELECT k.ivkpnpro AS producto, k.ivkpalma AS almacen,
        SUM(-k.ivkpcant) AS unidades, SUM(-k.ivkpctmn) AS costo_vendido,
+       SUM(-k.ivkpctus) AS costo_vendido_usd,
        COUNT(*) AS salidas, MAX(p.ivprline) AS linea,
        MAX(l.ivlidesc) AS linea_nombre, MAX(p.ivprdesc) AS descripcion
 FROM ivkardex k
@@ -230,7 +245,7 @@ def cobertura_de(linea, lineas, factor, por_origen):
 
 
 def armar(stock, movimiento, ultimas, lineas, hoy, desde, hasta,
-          factor=Decimal('1'), por_origen=None, cuantos_lentos=10):
+          factor=Decimal('1'), por_origen=None, cuantos_lentos=10, tipo_cambio=None):
     """Arma el tablero completo a partir de los renglones del ERP.
 
     `desde`/`hasta` acotan el período de ventas (hasta exclusivo). Todo importe
@@ -247,13 +262,16 @@ def armar(stock, movimiento, ultimas, lineas, hoy, desde, hasta,
         unidades = _num(fila.get('unidades')) or ZERO
         costo = _num(fila.get('costo_vendido')) or ZERO
         ventas.setdefault(producto, {})[almacen] = dict(
-            unidades=unidades, costo_vendido=costo, salidas=int(fila.get('salidas') or 0))
+            unidades=unidades, costo_vendido=costo,
+            costo_vendido_usd=_num(fila.get('costo_vendido_usd')) or ZERO,
+            salidas=int(fila.get('salidas') or 0))
         # El movimiento también describe el producto: así un quiebre se puede
         # presentar con su nombre y su línea aunque ya no tenga stock.
         datos_de_venta.setdefault(producto, fila)
 
     productos, almacenes, grupos = {}, {}, {}
     total_dinero, total_vende, total_exhibicion = ZERO, ZERO, ZERO
+    total_usd, sin_usd = ZERO, ZERO
     sin_costo = []
 
     for fila in stock:
@@ -269,17 +287,26 @@ def armar(stock, movimiento, ultimas, lineas, hoy, desde, hasta,
         vende = ALMACENES[almacen]['vende']
         clave, nombre = linea_de(fila)
         venta = ventas.get(producto, {}).get(almacen, {})
+        # Sin costo en dólares no hay costo de reposición que calcular para este
+        # renglón: se cuenta su importe aparte en vez de valorizarlo a cero.
+        costo_usd = _num(fila.get('costo_total_usd'))
+        if costo_usd is None or costo_usd < 0:
+            sin_usd += costo
+            costo_usd = None
+        else:
+            total_usd += costo_usd
 
         ficha = productos.setdefault(producto, dict(
             producto=producto, descripcion=_texto(fila.get('descripcion')),
             codigo_fabrica=_texto(fila.get('codigo_fabrica')),
             linea=clave, linea_nombre=nombre,
             descontinuado=_texto(fila.get('estado')) == '05202',
-            unidades=ZERO, costo=ZERO, disponible=ZERO, comprometido=ZERO,
+            unidades=ZERO, costo=ZERO, costo_usd=ZERO, disponible=ZERO, comprometido=ZERO,
             unidades_vendidas=ZERO, costo_vendido=ZERO, almacenes={},
             ultima_venta=ultima_venta.get(producto)))
         ficha['unidades'] += unidades
         ficha['costo'] += costo
+        ficha['costo_usd'] += costo_usd or ZERO
         ficha['disponible'] += _num(fila.get('disponible')) or ZERO
         ficha['comprometido'] += _num(fila.get('comprometido')) or ZERO
         ficha['almacenes'][almacen] = dict(
@@ -293,19 +320,23 @@ def armar(stock, movimiento, ultimas, lineas, hoy, desde, hasta,
 
         alm = almacenes.setdefault(almacen, dict(
             codigo=almacen, nombre=ALMACENES[almacen]['nombre'], vende=vende,
-            costo=ZERO, productos=0, costo_vendido=ZERO))
+            costo=ZERO, costo_usd=ZERO, productos=0, costo_vendido=ZERO))
         alm['costo'] += costo
+        alm['costo_usd'] += costo_usd or ZERO
         alm['productos'] += 1
         alm['costo_vendido'] += venta.get('costo_vendido', ZERO) if vende else ZERO
 
         grupo = grupos.setdefault(clave, dict(
-            id=clave, nombre=nombre, costo=ZERO, costo_en_venta=ZERO,
-            costo_en_exhibicion=ZERO, costo_vendido=ZERO, productos=set()))
+            id=clave, nombre=nombre, costo=ZERO, costo_usd=ZERO, costo_en_venta=ZERO,
+            costo_en_exhibicion=ZERO, costo_vendido=ZERO, costo_vendido_usd=ZERO,
+            productos=set()))
         grupo['costo'] += costo
+        grupo['costo_usd'] += costo_usd or ZERO
         grupo['productos'].add(producto)
         if vende:
             grupo['costo_en_venta'] += costo
             grupo['costo_vendido'] += venta.get('costo_vendido', ZERO)
+            grupo['costo_vendido_usd'] += venta.get('costo_vendido_usd', ZERO)
             total_vende += costo
         else:
             grupo['costo_en_exhibicion'] += costo
@@ -348,14 +379,18 @@ def armar(stock, movimiento, ultimas, lineas, hoy, desde, hasta,
     quiebres.sort(key=lambda q: (-q['costo_vendido'], q['producto']))
     con_demanda = dict(productos, **sin_stock)
 
+    vendido_bs = sum((g['costo_vendido'] for g in grupos.values()), ZERO)
+    vendido_usd = sum((g['costo_vendido_usd'] for g in grupos.values()), ZERO)
     return dict(
         periodo=dict(desde=desde.isoformat(), hasta=(hasta - timedelta(days=1)).isoformat(),
                      dias=dias_periodo),
         total=dict(costo=total_dinero, costo_en_venta=total_vende,
-                   costo_en_exhibicion=total_exhibicion,
+                   costo_en_exhibicion=total_exhibicion, costo_usd=total_usd,
                    productos=len(productos), lineas=len(grupos)),
+        valorizacion=_valorizacion(total_dinero, total_usd, sin_usd, vendido_bs, vendido_usd,
+                                   tipo_cambio),
         almacenes=sorted(almacenes.values(), key=lambda a: -a['costo']),
-        lineas=_lineas_con_rotacion(grupos, lineas, dias_periodo, factor, por_origen),
+        lineas=_lineas_con_rotacion(grupos, lineas, dias_periodo, factor, por_origen, tipo_cambio),
         antiguedad=_antiguedad(productos, hoy),
         lentos=_menor_movimiento(productos, hoy, cuantos_lentos),
         reposicion=_reposicion(con_demanda, lineas, dias_periodo, factor, por_origen),
@@ -364,7 +399,40 @@ def armar(stock, movimiento, ultimas, lineas, hoy, desde, hasta,
         incidencias=sin_costo)
 
 
-def _lineas_con_rotacion(grupos, lineas, dias_periodo, factor, por_origen):
+def _tipo_implicito(bs, usd):
+    """Tipo de cambio al que quedó fijado un costo: Bs ÷ USD."""
+    return (bs / usd) if usd and usd > 0 else None
+
+
+def _valorizacion(costo_bs, costo_usd, sin_usd, vendido_bs, vendido_usd, tipo_cambio):
+    """Costo histórico contra costo de reposición, y lo que los separa.
+
+    El costo histórico quedó fijado al tipo de cambio del día en que entró cada
+    mercadería. Multiplicar el costo en dólares por el tipo de cambio vigente da
+    lo que costaría reponerla hoy. La diferencia es resultado por tenencia:
+    ganancia real, pero por una sola vez, que se agota al reponer el stock. No
+    es margen comercial y no debería usarse para fijar precios.
+
+    Sin tipo de cambio no se calcula nada: no se inventa uno.
+    """
+    if tipo_cambio is None or tipo_cambio <= 0:
+        return None
+    reposicion = costo_usd * tipo_cambio
+    vendido_reposicion = vendido_usd * tipo_cambio
+    return dict(
+        tipo_cambio=tipo_cambio,
+        costo_historico=costo_bs, costo_usd=costo_usd, costo_reposicion=reposicion,
+        brecha=reposicion - costo_bs,
+        brecha_relativa=((reposicion - costo_bs) / costo_bs) if costo_bs > 0 else None,
+        tipo_implicito=_tipo_implicito(costo_bs, costo_usd),
+        sin_costo_usd=sin_usd,
+        vendido_historico=vendido_bs, vendido_usd=vendido_usd,
+        vendido_reposicion=vendido_reposicion,
+        tenencia_realizada=vendido_reposicion - vendido_bs,
+        tipo_implicito_vendido=_tipo_implicito(vendido_bs, vendido_usd))
+
+
+def _lineas_con_rotacion(grupos, lineas, dias_periodo, factor, por_origen, tipo_cambio=None):
     """Días de inventario por línea: cuánto dura el stock al ritmo de venta.
 
     Días = costo del stock en almacenes de venta ÷ costo de venta diario. El
@@ -379,10 +447,14 @@ def _lineas_con_rotacion(grupos, lineas, dias_periodo, factor, por_origen):
         dias = (grupo['costo_en_venta'] / diario) if diario and diario > 0 else None
         cobertura, medido = cobertura_de(grupo['id'], lineas, factor, por_origen)
         datos = lineas.get(grupo['id']) or {}
+        reposicion = (grupo['costo_usd'] * tipo_cambio) if tipo_cambio else None
         salida.append(dict(
             id=grupo['id'], nombre=grupo['nombre'],
             costo=grupo['costo'], costo_en_venta=grupo['costo_en_venta'],
             costo_en_exhibicion=grupo['costo_en_exhibicion'],
+            costo_usd=grupo['costo_usd'], costo_reposicion=reposicion,
+            brecha=(reposicion - grupo['costo']) if reposicion is not None else None,
+            tipo_implicito=_tipo_implicito(grupo['costo'], grupo['costo_usd']),
             costo_vendido=vendido, productos=len(grupo['productos']),
             dias_inventario=dias,
             rotaciones_ano=(Decimal(365) / dias) if dias and dias > 0 else None,
@@ -592,8 +664,13 @@ def _periodo(meses, hoy):
 
 
 def obtener(meses=12, factor=Decimal('1'), por_origen=None, cuantos_lentos=10,
-            hoy=None, connection_factory=None):
-    """Consulta el ERP y devuelve el tablero completo."""
+            hoy=None, tipo_cambio=None, connection_factory=None):
+    """Consulta el ERP y devuelve el tablero completo.
+
+    `tipo_cambio` valoriza el costo de reposición. Si no se indica se usa el
+    último del ERP (`cobtcamb`); para comparar con otro criterio, por ejemplo el
+    paralelo que usa el comparativo de gestiones, se pasa el que corresponda.
+    """
     hoy = hoy or date.today()
     desde, hasta = _periodo(meses, hoy)
     if connection_factory is None:
@@ -612,11 +689,13 @@ def obtener(meses=12, factor=Decimal('1'), por_origen=None, cuantos_lentos=10,
         # ocho meses tendría un solo ingreso y no habría intervalo que medir.
         desde_ingresos, _ = _periodo(max(meses, 36), hoy)
         ingresos = _leer(cur, INGRESOS_SQL, COMPANY, desde_ingresos, hasta)
+        tipo_cambio, fecha_tc = _tipo_de_cambio(cur, tipo_cambio)
     finally:
         conn.close()   # sin commit: el módulo no escribe nada
     lineas = clasificar_lineas(ingresos)
     datos = armar(stock, movimiento, ultimas, lineas, hoy, desde, hasta,
-                  factor=factor, por_origen=por_origen, cuantos_lentos=cuantos_lentos)
+                  factor=factor, por_origen=por_origen, cuantos_lentos=cuantos_lentos,
+                  tipo_cambio=tipo_cambio)
     datos['parametros'] = dict(
         meses=meses, factor=factor, cuantos_lentos=cuantos_lentos,
         almacenes_que_venden=[dict(codigo=c, nombre=ALMACENES[c]['nombre']) for c in venden],
@@ -625,8 +704,20 @@ def obtener(meses=12, factor=Decimal('1'), por_origen=None, cuantos_lentos=10,
         almacenes_excluidos=[dict(codigo=c, nombre=n) for c, n in sorted(EXCLUIDOS.items())],
         cobertura_por_origen=dict(COBERTURA_POR_ORIGEN, **(por_origen or {})),
         historia_de_ingresos=desde_ingresos.isoformat(),
+        tipo_cambio=tipo_cambio, tipo_cambio_fecha=fecha_tc,
         generado=datetime.now().isoformat(timespec='seconds'))
     return datos
+
+
+def _tipo_de_cambio(cur, indicado=None):
+    """El tipo de cambio a usar y de qué fecha sale. Indicado manda sobre el ERP."""
+    if indicado is not None and indicado > 0:
+        return indicado, 'indicado en pantalla'
+    filas = _leer(cur, TIPO_DE_CAMBIO_SQL)
+    if not filas:
+        return None, None
+    fecha = _fecha(filas[0].get('fecha'))
+    return _num(filas[0].get('oficial')), (fecha.isoformat() if fecha else None)
 
 
 def consignacion(almacen='05414', lista=2, tipo_cambio=None, connection_factory=None):

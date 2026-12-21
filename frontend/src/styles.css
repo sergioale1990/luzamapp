@@ -401,3 +401,5 @@ button.secundario:hover:not(:disabled) { background: #f3f6fa; }
 .panel .filtros select { min-width: 150px; }
 .panel-ancho table { table-layout: auto; width: 100%; }
 .panel-ancho td:first-child, .panel-ancho th:first-child { min-width: 320px; }
+.panel .filtros input[type="number"] { padding: 6px 8px; }
+.panel .filtros label > span { display: inline-flex; align-items: center; }

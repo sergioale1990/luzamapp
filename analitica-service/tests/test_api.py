@@ -266,15 +266,16 @@ class ApiTest(unittest.TestCase):
                         [(1, '05414', D('2'), D('100'), D('200'), 398, 'LEO', 'Bomba', D('50'), '90101')])
             if 'ivalmpro' in sql:
                 return (['producto', 'almacen', 'stock', 'disponible', 'comprometido', 'costo_unitario',
-                         'costo_total', 'linea', 'linea_nombre', 'descripcion', 'codigo_fabrica', 'estado'],
-                        [(1, '05494', D('10'), D('10'), D('0'), D('100'), D('1000'), 398, 'LEO',
-                          'Bomba', 'F-1', '05201')])
+                         'costo_total', 'costo_total_usd', 'linea', 'linea_nombre', 'descripcion',
+                         'codigo_fabrica', 'estado'],
+                        [(1, '05494', D('10'), D('10'), D('0'), D('100'), D('1000'), D('100'), 398,
+                          'LEO', 'Bomba', 'F-1', '05201')])
             if "ivkpctra='05605'" in sql and 'MAX(k.ivkpftra)' in sql:
                 return ['producto', 'ultima'], [(1, datetime(2026, 12, 1))]
             if "ivkpctra='05605'" in sql:
-                return (['producto', 'almacen', 'unidades', 'costo_vendido', 'salidas', 'linea',
-                         'linea_nombre', 'descripcion'],
-                        [(1, '05494', D('366'), D('3660'), 5, 398, 'LEO', 'Bomba')])
+                return (['producto', 'almacen', 'unidades', 'costo_vendido', 'costo_vendido_usd',
+                         'salidas', 'linea', 'linea_nombre', 'descripcion'],
+                        [(1, '05494', D('366'), D('3660'), D('366'), 5, 398, 'LEO', 'Bomba')])
             if "ivkpctra='05502'" in sql:
                 return ['linea', 'documento', 'dia', 'costo'], [(398, '04601', '20260101', D('5000'))]
             return [], []
@@ -284,6 +285,12 @@ class ApiTest(unittest.TestCase):
             datos = r.json()
             self.assertAlmostEqual(datos['total']['costo'], 1000)
             self.assertAlmostEqual(datos['lineas'][0]['dias_inventario'], 100, places=0)
+            # 100 USD de stock a 12,10 son 1.210 Bs contra 1.000 del libro.
+            self.assertAlmostEqual(datos['valorizacion']['costo_reposicion'], 1210)
+            self.assertAlmostEqual(datos['valorizacion']['brecha'], 210)
+            self.assertAlmostEqual(datos['valorizacion']['tenencia_realizada'], 768.6)
+            con_otro = self.cliente.get('/api/analitica/inventario?tipo_cambio=6.96', headers=cabecera())
+            self.assertAlmostEqual(con_otro.json()['valorizacion']['costo_reposicion'], 696)
             c = self.cliente.get('/api/analitica/inventario/consignacion', headers=cabecera())
             self.assertEqual(c.status_code, 200, c.text)
             self.assertAlmostEqual(c.json()['total_precio'], 100)   # 50 Bs x 2 unidades

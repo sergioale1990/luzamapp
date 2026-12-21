@@ -359,12 +359,15 @@ def _factor(valor):
 
 @api.get('/inventario')
 def inventario_tablero(meses: int = 12, factor: str = '1', lentos: int = 10,
-                       formato: str = 'json', u=Depends(seguridad.inventario)):
+                       tipo_cambio: str = '', formato: str = 'json',
+                       u=Depends(seguridad.inventario)):
     """Inventario al costo, rotacion por linea, menor movimiento, reposicion y traslados."""
     import inventario
     if not 1 <= int(lentos) <= 50:
         raise ValueError('La cantidad de productos por linea debe estar entre 1 y 50.')
-    datos = inventario.obtener(meses=int(meses), factor=_factor(factor), cuantos_lentos=int(lentos))
+    tc = _numero_positivo(tipo_cambio, 'tipo de cambio', 100) if tipo_cambio.strip() else None
+    datos = inventario.obtener(meses=int(meses), factor=_factor(factor), cuantos_lentos=int(lentos),
+                               tipo_cambio=tc)
     if formato == 'xlsx':
         import inventario_excel
         hoy = date.today().isoformat()
