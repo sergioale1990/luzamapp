@@ -62,6 +62,23 @@ GRANT SELECT ON dbo.vtdevpro TO luzam_reportes;
 GRANT SELECT ON dbo.vtdetdev TO luzam_reportes;
 GO
 
+-- Tablero de inventario, rotacion y abastecimiento (Gerencia de Logistica).
+-- El stock, el producto, la linea, el kardex y el catalogo de codigos ya estan
+-- arriba; esto agrega abastecimiento, traslados y conteos fisicos.
+GRANT SELECT ON dbo.ivtraspa TO luzam_reportes;   -- traspasos entre almacenes
+GRANT SELECT ON dbo.ivdtrasp TO luzam_reportes;
+GRANT SELECT ON dbo.ivcomloc TO luzam_reportes;   -- ingresos por compra local
+GRANT SELECT ON dbo.ivdcoloc TO luzam_reportes;
+GRANT SELECT ON dbo.ivrecpro TO luzam_reportes;   -- recepciones de producto
+GRANT SELECT ON dbo.ivdrepro TO luzam_reportes;
+GRANT SELECT ON dbo.ivconteo TO luzam_reportes;   -- conteos fisicos
+GRANT SELECT ON dbo.ivdcoteo TO luzam_reportes;
+GRANT SELECT ON dbo.coprovee TO luzam_reportes;   -- maestro de proveedores
+GRANT SELECT ON dbo.coordcom TO luzam_reportes;   -- ordenes de compra (en desuso)
+GRANT SELECT ON dbo.ivgrupro TO luzam_reportes;   -- grupos y subgrupos de producto
+GRANT SELECT ON dbo.ivsubpro TO luzam_reportes;
+GO
+
 -- Reporte del taller (modulo vs*) y catalogo general de codigos.
 GRANT SELECT ON dbo.vsevtase TO luzam_reportes;
 GRANT SELECT ON dbo.vsdvtase TO luzam_reportes;
@@ -113,6 +130,23 @@ GO
 -- Devoluciones (notas de credito): los reportes de ventas son netos de devoluciones.
 GRANT SELECT ON dbo.vtdevpro TO luzam_reportes;
 GRANT SELECT ON dbo.vtdetdev TO luzam_reportes;
+GO
+
+-- Tablero de inventario, rotacion y abastecimiento (Gerencia de Logistica).
+-- El stock, el producto, la linea, el kardex y el catalogo de codigos ya estan
+-- arriba; esto agrega abastecimiento, traslados y conteos fisicos.
+GRANT SELECT ON dbo.ivtraspa TO luzam_reportes;   -- traspasos entre almacenes
+GRANT SELECT ON dbo.ivdtrasp TO luzam_reportes;
+GRANT SELECT ON dbo.ivcomloc TO luzam_reportes;   -- ingresos por compra local
+GRANT SELECT ON dbo.ivdcoloc TO luzam_reportes;
+GRANT SELECT ON dbo.ivrecpro TO luzam_reportes;   -- recepciones de producto
+GRANT SELECT ON dbo.ivdrepro TO luzam_reportes;
+GRANT SELECT ON dbo.ivconteo TO luzam_reportes;   -- conteos fisicos
+GRANT SELECT ON dbo.ivdcoteo TO luzam_reportes;
+GRANT SELECT ON dbo.coprovee TO luzam_reportes;   -- maestro de proveedores
+GRANT SELECT ON dbo.coordcom TO luzam_reportes;   -- ordenes de compra (en desuso)
+GRANT SELECT ON dbo.ivgrupro TO luzam_reportes;   -- grupos y subgrupos de producto
+GRANT SELECT ON dbo.ivsubpro TO luzam_reportes;
 GO
 
 -- Reporte del taller (modulo vs*) y catalogo general de codigos.

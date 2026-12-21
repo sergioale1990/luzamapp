@@ -183,9 +183,10 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.cliente.get('/api/analitica/sistema', headers=cabecera('VENTAS')).json()['permisos'],
                          ['comparativos', 'taller'])
         self.assertEqual(self.cliente.get('/api/analitica/sistema', headers=cabecera('GERENCIA')).json()['permisos'],
-                         ['distribuidores'])
+                         ['distribuidores', 'inventario'])
         r = self.cliente.get('/api/analitica/sistema', headers=cabecera())
-        self.assertEqual(r.json()['permisos'], ['actualizaciones', 'cartera', 'comparativos', 'distribuidores', 'gestion', 'taller'])
+        self.assertEqual(r.json()['permisos'], ['actualizaciones', 'cartera', 'comparativos', 'distribuidores',
+                                                'gestion', 'inventario', 'taller'])
         self.assertEqual(r.json()['base'], db.database_name())
 
     def test_comparativo_consulta_clasifica_y_exporta(self):
@@ -252,6 +253,47 @@ class ApiTest(unittest.TestCase):
             mal = self.cliente.get('/api/analitica/distribuidores/ventas?desde=2026-02-01&hasta=2026-01-31',
                                    headers=cabecera())
             self.assertEqual(mal.status_code, 400)
+
+    def test_inventario(self):
+        def responder(sql, params):
+            if 'cobtcamb' in sql:
+                return ['oficial', 'venta', 'fecha'], [(D('12.1'), D('12.1'), datetime(2026, 12, 21))]
+            if 'vtdevpro' in sql or 'TOP 15' in sql:
+                return [], []
+            if 'ivalmpro' in sql and 'vtdlipre' in sql:        # consignación
+                return (['producto', 'almacen', 'stock', 'costo_unitario', 'costo_total', 'linea',
+                         'linea_nombre', 'descripcion', 'precio', 'moneda'],
+                        [(1, '05414', D('2'), D('100'), D('200'), 398, 'LEO', 'Bomba', D('50'), '90101')])
+            if 'ivalmpro' in sql:
+                return (['producto', 'almacen', 'stock', 'disponible', 'comprometido', 'costo_unitario',
+                         'costo_total', 'linea', 'linea_nombre', 'descripcion', 'codigo_fabrica', 'estado'],
+                        [(1, '05494', D('10'), D('10'), D('0'), D('100'), D('1000'), 398, 'LEO',
+                          'Bomba', 'F-1', '05201')])
+            if "ivkpctra='05605'" in sql and 'MAX(k.ivkpftra)' in sql:
+                return ['producto', 'ultima'], [(1, datetime(2026, 12, 1))]
+            if "ivkpctra='05605'" in sql:
+                return (['producto', 'almacen', 'unidades', 'costo_vendido', 'salidas', 'linea',
+                         'linea_nombre', 'descripcion'],
+                        [(1, '05494', D('366'), D('3660'), 5, 398, 'LEO', 'Bomba')])
+            if "ivkpctra='05502'" in sql:
+                return ['linea', 'documento', 'dia', 'costo'], [(398, '04601', '20260101', D('5000'))]
+            return [], []
+        with self.con(Conexion(responder)):
+            r = self.cliente.get('/api/analitica/inventario?meses=12', headers=cabecera())
+            self.assertEqual(r.status_code, 200, r.text)
+            datos = r.json()
+            self.assertAlmostEqual(datos['total']['costo'], 1000)
+            self.assertAlmostEqual(datos['lineas'][0]['dias_inventario'], 100, places=0)
+            c = self.cliente.get('/api/analitica/inventario/consignacion', headers=cabecera())
+            self.assertEqual(c.status_code, 200, c.text)
+            self.assertAlmostEqual(c.json()['total_precio'], 100)   # 50 Bs x 2 unidades
+            e = self.cliente.get('/api/analitica/inventario/exactitud', headers=cabecera())
+            self.assertEqual(e.status_code, 200, e.text)
+            malo = self.cliente.get('/api/analitica/inventario?factor=0', headers=cabecera())
+            self.assertEqual(malo.status_code, 400)
+        # Ventas no entra a inventario; gerencia sí.
+        self.assertEqual(self.cliente.get('/api/analitica/inventario',
+                                          headers=cabecera('VENTAS')).status_code, 403)
 
     def test_dataset_en_segundo_plano(self):
         def responder(sql, params):

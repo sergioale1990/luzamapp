@@ -194,3 +194,233 @@ export function Variacion({ valor, sufijo = "" }) {
     </span>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Mapa de capital (treemap). Reparte el área según el valor de cada ítem, así
+// que el tamaño se compara de un vistazo sin leer un solo número.
+// filas: [{ id, nombre, valor, detalle, titulo, tono }]  tono: 0 = bien, 1 = mal.
+// ---------------------------------------------------------------------------
+
+// Reparte una fila de rectángulos dentro del espacio libre (algoritmo
+// "squarified": prioriza rectángulos cuadrados, que son los más fáciles de
+// comparar; con tiras muy alargadas el ojo se equivoca).
+function acomodar(valores, x, y, ancho, alto) {
+  const salida = [];
+  let restantes = valores.slice();
+  let libre = { x, y, ancho, alto };
+  const peor = (fila, lado, escala) => {
+    const suma = fila.reduce((t, v) => t + v, 0) * escala;
+    const max = Math.max(...fila) * escala;
+    const min = Math.min(...fila) * escala;
+    if (suma <= 0 || lado <= 0) return Infinity;
+    return Math.max((lado * lado * max) / (suma * suma), (suma * suma) / (lado * lado * min));
+  };
+  while (restantes.length) {
+    const total = restantes.reduce((t, v) => t + v.valor, 0);
+    const area = libre.ancho * libre.alto;
+    const escala = total > 0 ? area / total : 0;
+    const corto = Math.min(libre.ancho, libre.alto);
+    const fila = [restantes[0]];
+    let resto = restantes.slice(1);
+    while (resto.length) {
+      const prueba = fila.concat([resto[0]]);
+      if (peor(prueba.map((f) => f.valor), corto, escala) > peor(fila.map((f) => f.valor), corto, escala)) break;
+      fila.push(resto[0]);
+      resto = resto.slice(1);
+    }
+    const sumaFila = fila.reduce((t, f) => t + f.valor, 0) * escala;
+    const horizontal = libre.ancho >= libre.alto;
+    const grosor = corto > 0 ? sumaFila / corto : 0;
+    let avance = 0;
+    fila.forEach((f) => {
+      const largo = sumaFila > 0 ? (f.valor * escala * corto) / sumaFila : 0;
+      salida.push(horizontal
+        ? { ...f, x: libre.x, y: libre.y + avance, ancho: grosor, alto: largo }
+        : { ...f, x: libre.x + avance, y: libre.y, ancho: largo, alto: grosor });
+      avance += largo;
+    });
+    libre = horizontal
+      ? { x: libre.x + grosor, y: libre.y, ancho: libre.ancho - grosor, alto: libre.alto }
+      : { x: libre.x, y: libre.y + grosor, ancho: libre.ancho, alto: libre.alto - grosor };
+    restantes = resto;
+    if (libre.ancho < 0.5 || libre.alto < 0.5) break;
+  }
+  return salida;
+}
+
+// Bandas en vez de degradado: un degradado que va del azul al ámbar pasa por
+// tonos sucios en el medio y obliga a interpretar matices. Cuatro bandas se
+// leen de un vistazo y se explican en una línea de leyenda.
+export const BANDAS_ROTACION = [
+  { hasta: 180, nombre: "Hasta 6 meses", color: "#cfe2f7", texto: "#2d2c2a" },
+  { hasta: 365, nombre: "6 meses a 1 año", color: "#6ca7e4", texto: "#17304d" },
+  { hasta: 730, nombre: "1 a 2 años", color: "#d79a4a", texto: "#3b2608" },
+  { hasta: null, nombre: "Más de 2 años o sin ventas", color: "#9c5a12", texto: "#ffffff" },
+];
+
+export function bandaDeRotacion(dias) {
+  if (dias === null || dias === undefined) return BANDAS_ROTACION[BANDAS_ROTACION.length - 1];
+  return BANDAS_ROTACION.find((b) => b.hasta !== null && dias <= b.hasta)
+      || BANDAS_ROTACION[BANDAS_ROTACION.length - 1];
+}
+
+export function LeyendaBandas() {
+  return (
+    <ul className="leyenda-bandas">
+      {BANDAS_ROTACION.map((b) => (
+        <li key={b.nombre}><i style={{ background: b.color }} aria-hidden="true" />{b.nombre}</li>
+      ))}
+    </ul>
+  );
+}
+
+export function Treemap({ filas, alto = 320, alElegir, elegido, vacio = "Sin datos." }) {
+  const [ref, ancho] = useAncho();
+  const [activo, setActivo] = useState(null);
+  const utiles = (filas || []).filter((f) => Number(f.valor) > 0);
+  if (!utiles.length) return <p className="nota">{vacio}</p>;
+  const ordenadas = utiles.slice().sort((a, b) => b.valor - a.valor);
+  const cajas = ancho > 0 ? acomodar(ordenadas, 0, 0, ancho, alto) : [];
+  const total = ordenadas.reduce((t, f) => t + f.valor, 0);
+  const sobre = activo !== null ? cajas.find((c) => c.id === activo) : null;
+  return (
+    <div className="grafico" ref={ref}>
+      {ancho > 0 && (
+        <svg width={ancho} height={alto} role="img" aria-label="Capital inmovilizado por línea">
+          {cajas.map((c) => {
+            const estrecha = c.ancho < 54 || c.alto < 26;
+            return (
+              <g key={c.id}
+                 onMouseEnter={() => setActivo(c.id)} onMouseLeave={() => setActivo(null)}
+                 onClick={alElegir ? () => alElegir(c.id === elegido ? null : c.id) : undefined}
+                 style={{ cursor: alElegir ? "pointer" : "default" }}>
+                <title>{c.titulo || `${c.nombre}: Bs ${dinero(c.valor)}`}</title>
+                <rect x={c.x} y={c.y} width={Math.max(c.ancho - 2, 0)} height={Math.max(c.alto - 2, 0)}
+                      rx="3" fill={c.color || BANDAS_ROTACION[0].color}
+                      stroke={c.id === elegido ? "#2d2c2a" : "#ffffff"}
+                      strokeWidth={c.id === elegido ? 2.5 : 1} />
+                {!estrecha && (
+                  <>
+                    <text x={c.x + 8} y={c.y + 19} fontSize="12" fontWeight="600"
+                          fill={c.textoColor || "#2d2c2a"}>
+                      {c.nombre.length > Math.floor(c.ancho / 7.4) ? `${c.nombre.slice(0, Math.max(Math.floor(c.ancho / 7.4) - 1, 2))}…` : c.nombre}
+                    </text>
+                    {c.alto > 42 && (
+                      <text x={c.x + 8} y={c.y + 35} fontSize="11" opacity="0.85"
+                            fill={c.textoColor || COLORES.texto}>
+                        {compacto(c.valor)}
+                      </text>
+                    )}
+                  </>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      )}
+      {sobre && (
+        <p className="nota" aria-live="polite">
+          <strong>{sobre.nombre}</strong> · Bs {dinero(sobre.valor)} ({porcentajeSimple(sobre.valor, total)} del total)
+          {sobre.detalle ? ` · ${sobre.detalle}` : ""}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const porcentajeSimple = (valor, total) =>
+  total > 0 ? `${((valor / total) * 100).toLocaleString("es-BO", { maximumFractionDigits: 1 })} %` : "n.a.";
+
+// ---------------------------------------------------------------------------
+// Dispersión con una línea de corte. Para cruzar dos magnitudes y ver de
+// inmediato quién queda del lado problemático.
+// puntos: [{ id, nombre, x, y, tamano, detalle, titulo, alerta }]
+// ---------------------------------------------------------------------------
+export function Dispersion({ puntos, etiquetaX, etiquetaY, corteX, alto = 340, alElegir, elegido,
+                             logX = false, vacio = "Sin datos." }) {
+  const [ref, ancho] = useAncho();
+  const [activo, setActivo] = useState(null);
+  const utiles = (puntos || []).filter((p) => p.x !== null && p.x !== undefined && p.y > 0);
+  if (!utiles.length) return <p className="nota">{vacio}</p>;
+  const margen = { arriba: 26, derecha: 20, abajo: 46, izquierda: 62 };
+  const anchoUtil = Math.max(ancho - margen.izquierda - margen.derecha, 10);
+  const altoUtil = alto - margen.arriba - margen.abajo;
+  const ejeX = (v) => (logX ? Math.log10(Math.max(v, 1)) : v);
+  const maxX = Math.max(...utiles.map((p) => ejeX(p.x))) * 1.05 || 1;
+  const minX = logX ? Math.min(...utiles.map((p) => ejeX(p.x))) * 0.95 : 0;
+  const maxY = topeRedondo(Math.max(...utiles.map((p) => p.y)));
+  const maxTam = Math.max(...utiles.map((p) => p.tamano || 0), 1);
+  const px = (v) => margen.izquierda + ((ejeX(v) - minX) / (maxX - minX)) * anchoUtil;
+  const py = (v) => margen.arriba + altoUtil - (v / maxY) * altoUtil;
+  const radio = (t) => 5 + Math.sqrt((t || 0) / maxTam) * 16;
+  const sobre = activo !== null ? utiles.find((p) => p.id === activo) : null;
+  const marcasY = [0, 0.25, 0.5, 0.75, 1].map((f) => maxY * f);
+  // Marcas del eje X en valores que significan algo para quien lee: meses y
+  // años, no potencias de diez.
+  const candidatasX = logX ? [30, 90, 180, 365, 730, 1825, 3650, 7300, 18250]
+                           : [0, 0.25, 0.5, 0.75, 1].map((f) => maxX * f);
+  const nombreX = (v) => {
+    if (!logX) return compacto(v);
+    if (v >= 365) return `${Math.round(v / 365)} a`;
+    return `${Math.round(v / 30)} m`;
+  };
+  return (
+    <div className="grafico" ref={ref}>
+      {ancho > 0 && (
+        <svg width={ancho} height={alto} role="img" aria-label={`${etiquetaY} contra ${etiquetaX}`}>
+          {marcasY.map((v) => (
+            <g key={v}>
+              <line x1={margen.izquierda} x2={ancho - margen.derecha} y1={py(v)} y2={py(v)}
+                    stroke={COLORES.cuadricula} strokeWidth="1" />
+              <text x={margen.izquierda - 8} y={py(v) + 4} fontSize="11" textAnchor="end" fill={COLORES.texto}>
+                {compacto(v)}
+              </text>
+            </g>
+          ))}
+          {candidatasX
+            .filter((v) => ejeX(v) >= minX && ejeX(v) <= maxX)
+            .map((v) => (
+              <g key={`x${v}`}>
+                <line x1={px(v)} x2={px(v)} y1={alto - margen.abajo} y2={alto - margen.abajo + 4}
+                      stroke={COLORES.cuadricula} strokeWidth="1" />
+                <text x={px(v)} y={alto - margen.abajo + 17} fontSize="11" textAnchor="middle"
+                      fill={COLORES.texto}>{nombreX(v)}</text>
+              </g>
+            ))}
+          {corteX !== undefined && corteX > minX && (
+            <g>
+              <line x1={px(corteX)} x2={px(corteX)} y1={margen.arriba} y2={alto - margen.abajo}
+                    stroke="#b06a18" strokeWidth="1" strokeDasharray="5 4" />
+              <text x={px(corteX) + 6} y={margen.arriba - 8} fontSize="11" fill="#b06a18">
+                1 año de stock
+              </text>
+            </g>
+          )}
+          {utiles.map((p) => (
+            <g key={p.id}
+               onMouseEnter={() => setActivo(p.id)} onMouseLeave={() => setActivo(null)}
+               onClick={alElegir ? () => alElegir(p.id === elegido ? null : p.id) : undefined}
+               style={{ cursor: alElegir ? "pointer" : "default" }}>
+              <title>{p.titulo || p.nombre}</title>
+              <circle cx={px(p.x)} cy={py(p.y)} r={radio(p.tamano)}
+                      fill={p.alerta ? "rgba(176,106,24,.45)" : "rgba(42,120,214,.38)"}
+                      stroke={p.id === elegido ? "#52514e" : (p.alerta ? "#b06a18" : COLORES.ventas)}
+                      strokeWidth={p.id === elegido ? 2.5 : 1.5} />
+            </g>
+          ))}
+          <line x1={margen.izquierda} x2={ancho - margen.derecha} y1={alto - margen.abajo}
+                y2={alto - margen.abajo} stroke={COLORES.cuadricula} strokeWidth="1" />
+          <text x={ancho - margen.derecha} y={alto - 6} fontSize="11" textAnchor="end" fill={COLORES.texto}>
+            {etiquetaX}
+          </text>
+          <text x={margen.izquierda - 54} y={14} fontSize="11" fill={COLORES.texto}>{etiquetaY}</text>
+        </svg>
+      )}
+      <p className="nota" aria-live="polite">
+        {sobre
+          ? <><strong>{sobre.nombre}</strong>{sobre.detalle ? ` · ${sobre.detalle}` : ""}</>
+          : "Cada burbuja es una línea; el tamaño es lo que vendió. Pasa el mouse o haz clic para ver el detalle."}
+      </p>
+    </div>
+  );
+}

@@ -23,6 +23,8 @@ PERMISOS = {
     "gestion": _roles("ANALITICA_ROLES_GESTION", "ADMIN"),
     # Reporte del taller (ingresos, margen, tecnicos y lineas).
     "taller": _roles("ANALITICA_ROLES_TALLER", "ADMIN,VENTAS"),
+    # Tablero de inventario, rotacion y abastecimiento (Gerencia de Logistica).
+    "inventario": _roles("ANALITICA_ROLES_INVENTARIO", "ADMIN,GERENCIA"),
     # Mantener la cartera de distribuidores (asesor, ciudad) y forzar la
     # actualización de datos del tablero. Ver el tablero es "distribuidores".
     "cartera": _roles("ANALITICA_ROLES_CARTERA", "ADMIN"),

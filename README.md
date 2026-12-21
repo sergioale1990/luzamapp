@@ -148,6 +148,47 @@ Un producto sin línea en el ERP se agrupa como "Sin catálogo" en lugar de dete
 Las ventas y el margen son netos de devoluciones (ver *Devoluciones*); la columna en pantalla dice
 "Ventas netas Bs" y el importe restado de cada gestión aparece al pie de la tabla de totales.
 
+### Tablero de inventario, rotación y abastecimiento
+
+**Gestión → Tablero inventario** (roles ADMIN y GERENCIA; se cambia con
+`ANALITICA_ROLES_INVENTARIO`). Consulta el ERP en vivo: el inventario es de este instante.
+
+- **Almacenes**. Venden y cuentan para todo: Depósito Central (05494), Sucre (05405),
+  La Paz (05406) y Taller Repuestos (05498). El Showroom (05495) es exhibición: suma al capital
+  inmovilizado pero no a la rotación, porque desde ahí hay que traspasar para vender. Quedan fuera
+  Central Tarija (05401, en desuso), Alquiler Astra (05493) y Taller-Astra (05408). Impormaq
+  Santa Cruz (05414) es consignación y tiene su propio reporte.
+- **Movimiento**: salidas del kardex con transacción 05605. Es la única fuente que recoge por igual
+  la venta normal y la del taller, así que Taller Repuestos no necesita trato aparte.
+- **Días de inventario por línea** = costo del stock en almacenes que venden ÷ costo de venta
+  diario del período. Una línea sin ventas no tiene días que calcular: se informa, no se inventa.
+- **Días sin vender**: desde la última salida por venta en el kardex. No se usa
+  `ivalmpro.ivapfuve` porque trae fechas de relleno (555 filas anteriores al año 2000 y 803 iguales
+  a la fecha de alta) que se leerían como "hace 9.000 días" en vez de "nunca se vendió".
+- **Punto de reposición**: el stock mínimo del ERP está cargado en 54 filas de 55.701, así que no
+  se usa. Se calcula como demanda diaria del período × cobertura exigida, y la cobertura es el
+  intervalo real entre reposiciones de la línea por un factor ajustable en pantalla. El plazo de
+  reposición **no se puede medir**: no hay fecha de pedido en ninguna parte del ERP.
+- **Origen de la línea**: por dónde entra su mercadería. Documento 04301 (INGRESO) es importación
+  y 04601 (INGRESO COMPRA LOCAL) es nacional; una línea con menos del 80 % por una vía es mixta.
+  Las diferencias de conteo tienen transacción propia (05504 y 05601) y quedan excluidas por
+  código, sin umbrales de importe. Si una línea no tuvo reposiciones suficientes para medir su
+  intervalo se usa el valor por omisión de su origen, que es un supuesto declarado.
+- **Quiebre**: producto que se vendió en el período y hoy está en cero. Entra en la reposición con
+  disponible cero, que es justamente donde más falta hace.
+- **Traslado sugerido**: excedente sobre la propia cobertura de un almacén frente al faltante de
+  otro. Todo el stock del showroom cuenta como excedente.
+- **Consignación**: `/inventario/consignacion` valoriza el almacén de Impormaq al costo y al
+  precio de lista (2 por defecto), con el tipo de cambio del día. La diferencia es el margen que
+  está en poder del distribuidor.
+- **Exactitud del inventario**: diferencias de conteo físico por mes y almacén. Faltantes y
+  sobrantes van separados: netearlos esconde dos errores en una cifra chica. El reporte incluye
+  los ajustes más grandes, porque un solo asiento de regularización puede ser casi todo el total
+  y no es mercadería perdida.
+- Requiere permisos de lectura sobre `ivtraspa`, `ivdtrasp`, `ivcomloc`, `ivdcoloc`, `ivrecpro`,
+  `ivdrepro`, `ivconteo`, `ivdcoteo`, `coprovee`, `coordcom`, `ivgrupro` y `ivsubpro`: están en
+  `db/erp/crear_usuarios_erp.sql` y, sueltos, en `db/erp/permisos_inventario.sql`.
+
 ### Reporte de taller
 
 - **Gestión → Taller** (roles ADMIN y VENTAS; se cambia con `ANALITICA_ROLES_TALLER`). Dos pestañas:

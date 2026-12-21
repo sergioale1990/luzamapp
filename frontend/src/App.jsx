@@ -8,6 +8,7 @@ import Cuenta from "./pages/Cuenta.jsx";
 import Gestion from "./pages/gestion/Gestion.jsx";
 import Reportes from "./pages/gestion/Reportes.jsx";
 import Inventario from "./pages/gestion/Inventario.jsx";
+import TableroInventario from "./pages/gestion/TableroInventario.jsx";
 import Comparativos from "./pages/gestion/Comparativos.jsx";
 import Distribuidores from "./pages/gestion/Distribuidores.jsx";
 import DatasetIA from "./pages/gestion/DatasetIA.jsx";
@@ -36,6 +37,7 @@ const RUTAS = [
   ["/gestion", Gestion, null],
   ["/gestion/reportes", Reportes, "gestion"],
   ["/gestion/inventario", Inventario, "gestion"],
+  ["/gestion/tablero-inventario", TableroInventario, "inventario"],
   ["/gestion/dataset-ia", DatasetIA, "gestion"],
   ["/gestion/comparativos", Comparativos, "comparativos"],
   ["/gestion/distribuidores", Distribuidores, "distribuidores"],

@@ -339,6 +339,60 @@ def taller_comparativo(desde_anterior: str, hasta_anterior: str, desde: str, has
     return limpio(datos)
 
 
+# ---------- tablero de inventario, rotacion y abastecimiento ----------
+
+def _numero_positivo(valor, nombre, maximo=None):
+    try:
+        numero = Decimal(str(valor).strip().replace(',', '.'))
+    except Exception:
+        raise ValueError(f'Valor invalido para {nombre}.') from None
+    if not numero.is_finite() or numero <= 0 or (maximo is not None and numero > maximo):
+        raise ValueError(f'El {nombre} debe ser mayor que cero'
+                         + (f' y como maximo {maximo}.' if maximo is not None else '.'))
+    return numero
+
+
+def _factor(valor):
+    """Factor de seguridad de la cobertura: 1 = el intervalo medido, tal cual."""
+    return _numero_positivo(valor, 'factor de cobertura', 5)
+
+
+@api.get('/inventario')
+def inventario_tablero(meses: int = 12, factor: str = '1', lentos: int = 10,
+                       formato: str = 'json', u=Depends(seguridad.inventario)):
+    """Inventario al costo, rotacion por linea, menor movimiento, reposicion y traslados."""
+    import inventario
+    if not 1 <= int(lentos) <= 50:
+        raise ValueError('La cantidad de productos por linea debe estar entre 1 y 50.')
+    datos = inventario.obtener(meses=int(meses), factor=_factor(factor), cuantos_lentos=int(lentos))
+    if formato == 'xlsx':
+        import inventario_excel
+        hoy = date.today().isoformat()
+        return exportar(f'inventario_{hoy}.xlsx', lambda ruta: inventario_excel.exportar(datos, ruta))
+    return limpio(datos)
+
+
+@api.get('/inventario/consignacion')
+def inventario_consignacion(almacen: str = '05414', lista: int = 2, tipo_cambio: str = '',
+                            formato: str = 'json', u=Depends(seguridad.inventario)):
+    """Mercaderia en consignacion, al costo y al precio de lista."""
+    import inventario
+    tc = _numero_positivo(tipo_cambio, 'tipo de cambio') if tipo_cambio.strip() else None
+    datos = inventario.consignacion(almacen=almacen.strip(), lista=int(lista), tipo_cambio=tc)
+    if formato == 'xlsx':
+        import inventario_excel
+        return exportar(f"consignacion_{datos['almacen']}.xlsx",
+                        lambda ruta: inventario_excel.exportar_consignacion(datos, ruta))
+    return limpio(datos)
+
+
+@api.get('/inventario/exactitud')
+def inventario_exactitud(meses: int = 24, u=Depends(seguridad.inventario)):
+    """Diferencias de conteo fisico por mes y almacen, con los ajustes mas grandes."""
+    import inventario
+    return limpio(inventario.exactitud(meses=int(meses)))
+
+
 # ---------- tablero de distribuidores (lee el resumen, no el ERP) ----------
 
 class Asesor(BaseModel):

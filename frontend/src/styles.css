@@ -381,3 +381,23 @@ button.barra:hover { background: #f3f6fa; }
   .filtros-tablero .atajos { flex-wrap: wrap; }
   .gestion-contenido { overflow-x: hidden; }
 }
+
+/* Tablero de inventario */
+.indicador-alerta { background: #fdf4e7; box-shadow: inset 3px 0 0 #b06a18; }
+.indicador-alerta strong { color: #8a5214; }
+.indicador-detalle { margin-top: 2px; color: #78808c !important; }
+button.enlace { background: none; border: none; color: #1f3864; padding: 0; font-size: inherit;
+  text-decoration: underline; cursor: pointer; }
+button.enlace:hover { color: #2a78d6; }
+button.secundario { background: white; color: #1f3864; border: 1px solid #1f3864; }
+button.secundario:hover:not(:disabled) { background: #f3f6fa; }
+.panel .filtros input[type="range"] { width: 150px; vertical-align: middle; }
+.panel .filtros label { display: flex; flex-direction: column; gap: 4px; }
+.leyenda-bandas { display: flex; flex-wrap: wrap; gap: 14px; list-style: none; padding: 0;
+  margin: 0 0 10px; font-size: 12px; color: #52514e; }
+.leyenda-bandas li { display: flex; align-items: center; gap: 6px; }
+.leyenda-bandas i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+.panel .filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 18px; }
+.panel .filtros select { min-width: 150px; }
+.panel-ancho table { table-layout: auto; width: 100%; }
+.panel-ancho td:first-child, .panel-ancho th:first-child { min-width: 320px; }
