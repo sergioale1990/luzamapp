@@ -98,31 +98,34 @@ def exportar(datos, ruta):
           moneda=(7,), anchos={2: 24, 4: 44, 6: 16, 7: 18, 8: 22, 9: 16, 10: 14, 12: 22})
 
     _hoja(wb, 'Reposición',
-          ['Producto', 'Descripción', 'Línea', 'Disponible', 'Demanda diaria',
+          ['Código fábrica', 'Producto', 'Descripción', 'Línea', 'Disponible', 'Demanda diaria',
            'Cobertura exigida (días)', '¿Cobertura medida?', 'Punto de reposición',
            'Faltan (unidades)', 'Días de stock', 'Costo de reponer Bs', '¿Quiebre?', 'Descontinuado'],
-          [[r['producto'], r['descripcion'], r['linea_nombre'], r['disponible'], r['demanda_diaria'],
+          [[r['codigo_fabrica'], r['producto'], r['descripcion'], r['linea_nombre'],
+            r['disponible'], r['demanda_diaria'],
             r['cobertura_dias'], 'Sí' if r['cobertura_medida'] else 'No (supuesto por origen)',
             r['punto_reposicion'], r['faltan'],
             r['dias_de_stock'] if r['dias_de_stock'] is not None else 'Sin stock',
             r['costo_reposicion'], 'Sí' if r['quiebre'] else '',
             'Sí' if r['descontinuado'] else ''] for r in datos['reposicion']],
-          moneda=(11,), anchos={2: 44, 3: 22, 6: 20, 7: 24, 8: 18, 11: 20})
+          moneda=(12,), anchos={1: 20, 3: 44, 4: 22, 7: 20, 8: 24, 9: 18, 12: 20})
 
     _hoja(wb, 'Traslados sugeridos',
-          ['Producto', 'Descripción', 'Línea', 'Unidades a mover', 'Valor al costo Bs',
-           'Desde', 'Hacia'],
-          [[s['producto'], s['descripcion'], s['linea_nombre'], s['unidades'], s['costo'],
-            ', '.join(s['desde']), ', '.join(s['hacia'])] for s in datos['traslados']],
-          moneda=(5,), anchos={2: 44, 3: 22, 5: 20, 6: 22, 7: 22})
+          ['Código fábrica', 'Producto', 'Descripción', 'Línea', 'Unidades a mover',
+           'Valor al costo Bs', 'Desde', 'Hacia'],
+          [[s['codigo_fabrica'], s['producto'], s['descripcion'], s['linea_nombre'],
+            s['unidades'], s['costo'], ', '.join(s['desde']), ', '.join(s['hacia'])]
+           for s in datos['traslados']],
+          moneda=(6,), anchos={1: 20, 3: 44, 4: 22, 6: 20, 7: 22, 8: 22})
 
     _hoja(wb, 'Quiebres',
-          ['Producto', 'Descripción', 'Línea', 'Unidades vendidas en el período',
-           'Costo vendido Bs', 'Última venta', 'Almacenes donde se vendió'],
-          [[q['producto'], q['descripcion'], q['linea_nombre'], q['unidades_vendidas'],
-            q['costo_vendido'], q['ultima_venta'] or 'n.a.', ', '.join(q['almacenes'])]
-           for q in datos['quiebres']],
-          moneda=(5,), anchos={2: 44, 3: 22, 4: 26, 5: 18, 7: 26})
+          ['Código fábrica', 'Producto', 'Descripción', 'Línea',
+           'Unidades vendidas en el período', 'Costo vendido Bs', 'Última venta',
+           'Almacenes donde se vendió'],
+          [[q['codigo_fabrica'], q['producto'], q['descripcion'], q['linea_nombre'],
+            q['unidades_vendidas'], q['costo_vendido'], q['ultima_venta'] or 'n.a.',
+            ', '.join(q['almacenes'])] for q in datos['quiebres']],
+          moneda=(6,), anchos={1: 20, 3: 44, 4: 22, 5: 26, 6: 18, 8: 26})
 
     parametros = [
         ['Empresa', '98101'],
@@ -198,16 +201,16 @@ def exportar_consignacion(datos, ruta):
         ['Tipo de cambio usado (Bs por USD)', datos['tipo_cambio']],
     ], moneda=(2,), anchos={1: 48, 2: 22})
     _hoja(wb, 'Productos',
-          ['Producto', 'Descripción', 'Línea', 'Unidades', 'Valor al costo Bs',
+          ['Código fábrica', 'Producto', 'Descripción', 'Línea', 'Unidades', 'Valor al costo Bs',
            'Valor a precio de lista Bs', 'Diferencia Bs'],
-          [[x['producto'], x['descripcion'], x['linea_nombre'], x['unidades'], x['costo'],
-            x['precio'], x['margen']] for x in datos['productos']],
-          moneda=(5, 6, 7), anchos={2: 46, 3: 22, 5: 18, 6: 24, 7: 18})
+          [[x['codigo_fabrica'], x['producto'], x['descripcion'], x['linea_nombre'], x['unidades'],
+            x['costo'], x['precio'], x['margen']] for x in datos['productos']],
+          moneda=(6, 7, 8), anchos={1: 20, 3: 46, 4: 22, 6: 18, 7: 24, 8: 18})
     if datos['sin_precio']:
         _hoja(wb, 'Sin precio en la lista',
-              ['Producto', 'Descripción', 'Unidades', 'Valor al costo Bs'],
-              [[x['producto'], x['descripcion'], x['unidades'], x['costo']]
-               for x in datos['sin_precio']], moneda=(4,), anchos={2: 46})
+              ['Código fábrica', 'Producto', 'Descripción', 'Unidades', 'Valor al costo Bs'],
+              [[x['codigo_fabrica'], x['producto'], x['descripcion'], x['unidades'], x['costo']]
+               for x in datos['sin_precio']], moneda=(5,), anchos={1: 20, 3: 46})
     _hoja(wb, 'Parámetros', ['Parámetro', 'Valor'], [
         ['Empresa', '98101'],
         ['Qué es', 'Mercadería de LUZAM en poder de un distribuidor. El costo es lo que nos '

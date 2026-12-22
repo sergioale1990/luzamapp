@@ -99,7 +99,8 @@ SELECT k.ivkpnpro AS producto, k.ivkpalma AS almacen,
        SUM(-k.ivkpcant) AS unidades, SUM(-k.ivkpctmn) AS costo_vendido,
        SUM(-k.ivkpctus) AS costo_vendido_usd,
        COUNT(*) AS salidas, MAX(p.ivprline) AS linea,
-       MAX(l.ivlidesc) AS linea_nombre, MAX(p.ivprdesc) AS descripcion
+       MAX(l.ivlidesc) AS linea_nombre, MAX(p.ivprdesc) AS descripcion,
+       MAX(p.ivprcfab) AS codigo_fabrica
 FROM ivkardex k
 LEFT JOIN ivproduc p ON p.ivprnpro=k.ivkpnpro AND p.ivprofic=k.ivkpofic
 LEFT JOIN ivlinpro l ON l.ivlicodi=p.ivprline AND l.ivliofic=p.ivprofic
@@ -364,7 +365,8 @@ def armar(stock, movimiento, ultimas, lineas, hoy, desde, hasta,
         unitario = (costo / unidades) if unidades > 0 else ZERO
         sin_stock[producto] = dict(
             producto=producto, descripcion=_texto(origen.get('descripcion')),
-            codigo_fabrica='', linea=clave, linea_nombre=nombre, descontinuado=False,
+            codigo_fabrica=_texto(origen.get('codigo_fabrica')),
+            linea=clave, linea_nombre=nombre, descontinuado=False,
             unidades=ZERO, costo=ZERO, disponible=ZERO, comprometido=ZERO,
             unidades_vendidas=unidades, costo_vendido=costo,
             ultima_venta=ultima_venta.get(producto),
@@ -373,6 +375,7 @@ def armar(stock, movimiento, ultimas, lineas, hoy, desde, hasta,
                        for a, v in por_almacen.items()})
         quiebres.append(dict(
             producto=producto, descripcion=_texto(origen.get('descripcion')),
+            codigo_fabrica=_texto(origen.get('codigo_fabrica')),
             linea=clave, linea_nombre=nombre, unidades_vendidas=unidades,
             costo_vendido=costo, costo_unitario=unitario,
             ultima_venta=(ultima_venta.get(producto).isoformat()
@@ -536,6 +539,7 @@ def _reposicion(productos, lineas, dias_periodo, factor, por_origen):
                          if a['costo_unitario'] > 0), ZERO)
         faltantes.append(dict(
             producto=ficha['producto'], descripcion=ficha['descripcion'],
+            codigo_fabrica=ficha['codigo_fabrica'],
             linea=ficha['linea'], linea_nombre=ficha['linea_nombre'],
             disponible=disponible, demanda_diaria=diaria, cobertura_dias=cobertura,
             cobertura_medida=medido, punto_reposicion=punto, faltan=faltan,
@@ -582,6 +586,7 @@ def _traslados(productos, lineas, dias_periodo, factor, por_origen):
                          if a['costo_unitario'] > 0), ZERO)
         sugerencias.append(dict(
             producto=ficha['producto'], descripcion=ficha['descripcion'],
+            codigo_fabrica=ficha['codigo_fabrica'],
             linea=ficha['linea'], linea_nombre=ficha['linea_nombre'],
             unidades=mover, costo=mover * unitario,
             desde=sorted(sobran_en), hacia=sorted(faltan_en),
@@ -601,7 +606,7 @@ CONSIGNACION_SQL = """
 SELECT a.ivapnpro AS producto, a.ivapalma AS almacen, a.ivapstto AS stock,
        a.ivapcubs AS costo_unitario, a.ivapctbs AS costo_total,
        p.ivprline AS linea, l.ivlidesc AS linea_nombre, p.ivprdesc AS descripcion,
-       pr.vtdlprec AS precio, pr.vtdlmone AS moneda
+       p.ivprcfab AS codigo_fabrica, pr.vtdlprec AS precio, pr.vtdlmone AS moneda
 FROM ivalmpro a
 JOIN ivproduc p ON p.ivprnpro=a.ivapnpro AND p.ivprofic=a.ivapofic
 LEFT JOIN ivlinpro l ON l.ivlicodi=p.ivprline AND l.ivliofic=p.ivprofic
@@ -765,6 +770,7 @@ def consignacion(almacen='05414', lista=2, tipo_cambio=None, connection_factory=
         if precio_unitario is None or precio_unitario <= 0:
             sin_precio.append(dict(producto=_codigo(fila.get('producto')),
                                    descripcion=_texto(fila.get('descripcion')),
+                                   codigo_fabrica=_texto(fila.get('codigo_fabrica')),
                                    unidades=unidades, costo=costo))
             precio = None
         else:
@@ -775,6 +781,7 @@ def consignacion(almacen='05414', lista=2, tipo_cambio=None, connection_factory=
         total_costo += costo
         productos.append(dict(
             producto=_codigo(fila.get('producto')), descripcion=_texto(fila.get('descripcion')),
+            codigo_fabrica=_texto(fila.get('codigo_fabrica')),
             linea=clave, linea_nombre=nombre, unidades=unidades, costo=costo,
             precio=precio, margen=(precio - costo) if precio is not None else None))
     productos.sort(key=lambda p: -p['costo'])

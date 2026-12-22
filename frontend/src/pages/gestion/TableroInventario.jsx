@@ -16,6 +16,11 @@ const NOMBRE_CORTO = {
   "05498": "Taller", "05495": "Showroom",
 };
 const almacenes = (codigos) => codigos.map((c) => NOMBRE_CORTO[c] || c).join(", ");
+// Cómo se nombra un producto en todas las tablas: primero el código de fábrica,
+// que es el modelo del equipo y es lo que se reconoce a simple vista; después el
+// código interno, que sirve para buscarlo en el ERP.
+const nombreProducto = (p) =>
+  `${p.codigo_fabrica ? `${p.codigo_fabrica} · ` : ""}${p.producto} — ${p.descripcion}`;
 // Mover media bomba no es una instrucción: para una lista de acciones se
 // redondea hacia arriba.
 const enteras = (valor) => cantidad(Math.ceil(Number(valor)));
@@ -135,7 +140,7 @@ export default function TableroInventario() {
         titulo: p.descripcion,
         celdas: [
           g.linea_nombre,
-          `${p.producto} — ${p.descripcion}`,
+          nombreProducto(p),
           cantidad(p.unidades),
           dinero(p.costo),
           cantidad(p.unidades_vendidas),
@@ -361,7 +366,7 @@ export default function TableroInventario() {
                     clave: r.producto,
                     titulo: `${r.descripcion} · cobertura ${cantidad(Math.round(r.cobertura_dias))} días${r.cobertura_medida ? " (medida)" : " (supuesta por origen)"}`,
                     celdas: [
-                      `${r.producto} — ${r.descripcion}`, r.linea_nombre,
+                      nombreProducto(r), r.linea_nombre,
                       cantidad(r.disponible), enteras(r.faltan),
                       r.quiebre ? "En cero" : cantidad(Math.round(r.dias_de_stock)),
                       dinero(r.costo_reposicion),
@@ -385,7 +390,7 @@ export default function TableroInventario() {
                     clave: s.producto,
                     titulo: s.descripcion,
                     celdas: [
-                      `${s.producto} — ${s.descripcion}`, enteras(s.unidades), dinero(s.costo),
+                      nombreProducto(s), enteras(s.unidades), dinero(s.costo),
                       almacenes(s.desde), almacenes(s.hacia),
                     ],
                   }))}
@@ -414,7 +419,7 @@ export default function TableroInventario() {
                 filas={consignacion.productos.slice(0, 15).map((p) => ({
                   clave: p.producto, titulo: p.descripcion,
                   celdas: [
-                    `${p.producto} — ${p.descripcion}`, p.linea_nombre, cantidad(p.unidades),
+                    nombreProducto(p), p.linea_nombre, cantidad(p.unidades),
                     dinero(p.costo), p.precio === null ? "Sin precio" : dinero(p.precio),
                     p.margen === null ? "n.a." : dinero(p.margen),
                   ],
